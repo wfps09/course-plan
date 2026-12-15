@@ -36,8 +36,21 @@ th{background:var(--blue2)}.scroll{overflow-x:auto}
 @media(max-width:760px){.grid2,.grid3{grid-template-columns:1fr}header h1{font-size:20px}th,td{font-size:14px}}
 a{color:var(--blue)}details{margin:6px 0}summary{cursor:pointer;color:var(--blue)}
 .weekedit td{min-width:110px}.weekedit textarea{min-height:52px}.weekedit input{width:100%}
+.progress-scroll{overflow:auto;max-height:75vh;border:1px solid var(--line);border-radius:10px;background:#fff}
+.progress-grid{width:max-content;min-width:100%;border-collapse:separate;border-spacing:0}
+.progress-grid th,.progress-grid td{border:0;border-right:1px solid var(--line);border-bottom:1px solid var(--line)}
+.progress-grid thead th{position:sticky;top:0;z-index:3;background:var(--blue2);min-width:168px;max-width:190px;text-align:center;vertical-align:middle}
+.progress-grid th.week-col,.progress-grid td.week-col{position:sticky;left:0;z-index:2;background:#f8fbff;width:112px;min-width:112px;max-width:112px;text-align:center;vertical-align:middle}
+.progress-grid thead th.week-col{z-index:4;background:var(--blue2)}
+.progress-grid td.progress-cell{min-width:168px;max-width:190px;height:92px;padding:0}
+.progress-cell a{display:block;height:100%;padding:7px 9px;color:var(--ink);text-decoration:none}
+.progress-cell a:hover,.progress-cell a:focus{background:#eef6ff;outline:2px solid #9ec5ea;outline-offset:-2px}
+.progress-unit{font-weight:700;color:var(--blue);line-height:1.4;overflow-wrap:anywhere}
+.progress-focus{margin-top:4px;color:var(--mut);font-size:13px;line-height:1.45;overflow-wrap:anywhere}
+.progress-date{display:block;color:var(--mut);font-size:12.5px;margin-top:3px;line-height:1.35}
+.progress-empty{color:#9aa8b8;text-align:center}
 footer{max-width:1180px;margin:0 auto;padding:0 14px 30px;color:var(--mut);font-size:13px}
-@media print{nav,header p,.noprint{display:none!important}body{background:#fff}main{max-width:none}.card{border:0;box-shadow:none}}
+@media print{@page{size:landscape;margin:10mm}nav,header p,.noprint{display:none!important}body{background:#fff}main{max-width:none;padding:0}.card{border:0;box-shadow:none;padding:0}.progress-scroll{overflow:visible;max-height:none;border:0;border-radius:0}.progress-grid{width:100%;min-width:0;font-size:9pt}.progress-grid thead th,.progress-grid td.progress-cell{min-width:0;max-width:none}.progress-grid th.week-col,.progress-grid td.week-col{width:72px;min-width:72px;max-width:72px}.progress-grid thead th,.progress-grid th.week-col,.progress-grid td.week-col{position:static}.progress-grid td.progress-cell{height:auto}.progress-cell a{padding:3px}.progress-focus{font-size:8.5pt}}
 </style>
 </head>
 <body>
@@ -53,6 +66,13 @@ footer{max-width:1180px;margin:0 auto;padding:0 14px 30px;color:var(--mut);font-
 const SUPABASE_URL="https://wvmlsvncemibykzuuqbu.supabase.co";
 const SUPABASE_KEY="sb_publishable_b9FT-Gxs748Iy-QA-q8YeA_WGcmz6Xd"; // 前端公開金鑰（publishable）
 const GRADES=["一年級","二年級","三年級","四年級","五年級","六年級"];
+const GRADE_ORDER=Object.fromEntries(GRADES.map((g,i)=>[g,i]));
+function gradeIndex(g){return Object.prototype.hasOwnProperty.call(GRADE_ORDER,g)?GRADE_ORDER[g]:GRADES.length}
+function compareGrades(a,b){return gradeIndex(a)-gradeIndex(b)||String(a||"").localeCompare(String(b||""),"zh-Hant")}
+function sortedGrades(values){return [...(values||[])].sort(compareGrades)}
+function sortRowsByGrade(rows,tieBreaker){return [...(rows||[])].sort((a,b)=>compareGrades(a&&a.grade,b&&b.grade)||(tieBreaker?tieBreaker(a,b):0))}
+function comparePlans(a,b){return compareGrades(a.grade,b.grade)||((a.sort_order||0)-(b.sort_order||0))||String(a.subject||"").localeCompare(String(b.subject||""),"zh-Hant")}
+function excerptText(v,max){const t=String(v==null?"":v).replace(/\s+/g," ").trim();const n=max||40;return t.length>n?t.slice(0,n)+"…":t}
 const TEXTBOOKS=["康軒","南一","翰林","真平","巨岩","知識家","小石頭","教師自編教材","自編教材"];
 const VISION_NEW=["健康","活力","創新","卓越"];
 const EVAL_DOMAINS=["國語文（含閱讀）","英語文（異同看世界）","數學（魔數解碼）","社會","生活","自然","藝術（視覺）","藝術（音樂）","健康","體育","綜合活動","萬福好時光","國際文化","智慧探索","特需課程","本土語文（閩南語）","本土語文（客家語）","原住民族語（阿美族語）","新住民語（印尼語）","新住民語（越南語）","新住民語（柬埔寨語）"];
@@ -73,12 +93,16 @@ function busy(t){app.innerHTML=`<div class="card">${esc(t||"載入中…")}</div
 function fail(e,where){console.error(where||"",e);app.innerHTML=msg("資料讀取失敗，請稍後再試。若持續發生，請通知管理員。","err")}
 function isAdmin(){return profile&&profile.role==="admin"&&profile.is_active}
 function isTeacher(){return profile&&(profile.role==="admin"||profile.role==="teacher")&&profile.is_active}
+function canExport(){return !!(session&&session.access_token)}
+function guardExport(){if(canExport())return true;alert("匯出功能需登入後使用。");return false}
+function printExport(){if(guardExport())window.print()}
+function syncExportButtons(){if(canExport())return;["#dWord","#dPrint","#pWord","#pPrint","#sCSV","#sWord"].forEach(sel=>{const el=$(sel);if(el)el.remove()})}
 function semLabel(s){if(!s||s.length!==4)return s||"";return `${s.slice(0,3)} 學年度第 ${s[3]} 學期（${s}）`}
 function currentSemester(){const c=semesters.find(s=>s.is_current);return c?c.semester:(semesters[0]?semesters[0].semester:"1151")}
 function semArchived(s){const r=semesters.find(x=>x.semester===s);return !!(r&&r.is_archived)}
 function prevSemester(s){const y=+s.slice(0,3),t=+s[3];return t===2?`${y}1`:`${y-1}2`}
 function csvCell(v){let s=String(v==null?"":v);if(/^\s*[=+\-@\t\r]/.test(s))s="'"+s;return '"'+s.replace(/"/g,'""')+'"'}
-function download(name,content,type){const b=new Blob([content],{type:type||"text/plain;charset=utf-8"});const a=document.createElement("a");a.href=URL.createObjectURL(b);a.download=name;a.click();setTimeout(()=>URL.revokeObjectURL(a.href),4000)}
+function download(name,content,type){if(!guardExport())return;const b=new Blob([content],{type:type||"text/plain;charset=utf-8"});const a=document.createElement("a");a.href=URL.createObjectURL(b);a.download=name;a.click();setTimeout(()=>URL.revokeObjectURL(a.href),4000)}
 function downloadCSV(name,rows){download(name,"\ufeff"+rows.map(r=>r.map(csvCell).join(",")).join("\r\n"),"text/csv;charset=utf-8")}
 function downloadWord(name,bodyHtml){const html=`<html xmlns:o="urn:schemas-microsoft-com:office:office" xmlns:w="urn:schemas-microsoft-com:office:word"><head><meta charset="utf-8"><style>body{font-family:"標楷體","DFKai-SB",serif;font-size:12pt}table{border-collapse:collapse;width:100%}th,td{border:1px solid #333;padding:4px 6px;vertical-align:top}h1{font-size:18pt;text-align:center}h2{font-size:14pt}</style></head><body>${bodyHtml}</body></html>`;download(name,html,"application/msword;charset=utf-8")}
 
@@ -89,7 +113,7 @@ async function refreshSession(){
     const r=await fetch(`${SUPABASE_URL}/auth/v1/token?grant_type=refresh_token`,{method:"POST",headers:{apikey:SUPABASE_KEY,"Content-Type":"application/json"},body:JSON.stringify({refresh_token:session.refresh_token})});
     if(!r.ok)throw new Error("refresh "+r.status);
     session=await r.json();localStorage.setItem("cp_session",JSON.stringify(session));return true;
-  }catch(e){console.error(e);session=null;profile=null;localStorage.removeItem("cp_session");return false}
+  }catch(e){console.error(e);session=null;profile=null;localStorage.removeItem("cp_session");syncExportButtons();if(booted)renderNav();return false}
 }
 async function api(path,opts){
   opts=opts||{};
@@ -175,7 +199,7 @@ async function viewPlans(){
   if(!planFilter.semester)planFilter.semester=currentSemester();
   busy();
   try{
-    const plans=await fetchAll("course_plans",{select:"*",semester:`eq.${planFilter.semester}`,order:"grade,sort_order,subject"});
+    const plans=sortRowsByGrade(await fetchAll("course_plans",{select:"*",semester:`eq.${planFilter.semester}`,order:"sort_order,subject"}),(a,b)=>comparePlans(a,b));
     const subjectList=[...new Set(plans.map(p=>p.subject))];
     let list=plans.filter(p=>(!planFilter.grade||p.grade===planFilter.grade)&&(!planFilter.subject||p.subject===planFilter.subject));
     if(planFilter.keyword){
@@ -235,14 +259,14 @@ async function viewPlanDetail(id){
     <div class="row noprint" style="margin-bottom:8px">
       <button class="btn ghost" id="dBack">← 返回列表</button>
       ${planEditable(plan)?`<button class="btn" id="dEdit">編輯此計畫</button>`:""}
-      <button class="btn ghost" id="dWord">匯出 Word</button>
-      <button class="btn ghost" id="dPrint">列印 / 存 PDF</button>
+      ${canExport()?`<button class="btn ghost" id="dWord">匯出 Word</button>
+      <button class="btn ghost" id="dPrint">列印 / 存 PDF</button>`:""}
       ${isAdmin()?`<button class="btn danger" id="dDel">刪除計畫</button>`:""}
     </div><div id="dMsg"></div>${planDetailHtml(plan,weeks,cores)}</div>`;
     $("#dBack").onclick=()=>show("plans");
     const be=$("#dEdit");if(be)be.onclick=()=>viewPlanEdit(plan,weeks,cores);
-    $("#dWord").onclick=()=>downloadWord(`${plan.semester}${plan.grade}${plan.subject}課程計畫.doc`,`<h1>萬福國小課程計畫</h1>`+planDetailHtml(plan,weeks,cores));
-    $("#dPrint").onclick=()=>window.print();
+    const dw=$("#dWord");if(dw)dw.onclick=()=>downloadWord(`${plan.semester}${plan.grade}${plan.subject}課程計畫.doc`,`<h1>萬福國小課程計畫</h1>`+planDetailHtml(plan,weeks,cores));
+    const dp=$("#dPrint");if(dp)dp.onclick=printExport;
     const bd=$("#dDel");if(bd)bd.onclick=async()=>{if(!confirm("確定刪除此課程計畫（含週次與內涵）？"))return;
       try{await api(`/rest/v1/course_plans?id=eq.${plan.id}`,{method:"DELETE"});show("plans")}
       catch(e){console.error(e);$("#dMsg").innerHTML=msg("刪除失敗。","err")}};
@@ -389,33 +413,84 @@ function viewPlanEdit(plan,weeks,cores){
   };
 }
 // ---------- 教學進度總表 ----------
-let progressSemester="", progressGrade="一年級";
+let progressSemester="", progressGrade="一年級", progressRenderToken=0;
+function bindPlanLinks(scope){
+  (scope||document).querySelectorAll("[data-plan]").forEach(el=>el.onclick=e=>{e.preventDefault();viewPlanDetail(el.dataset.plan)});
+}
 async function viewProgress(){
   if(!progressSemester)progressSemester=currentSemester();
+  if(!GRADES.includes(progressGrade))progressGrade="一年級";
   busy();
   try{
-    const plans=await fetchAll("course_plans",{select:"id,grade,subject,domain,weekly_periods,design_teachers",semester:`eq.${progressSemester}`,order:"grade,sort_order,subject"});
+    const plans=sortRowsByGrade(await fetchAll("course_plans",{select:"id,grade,subject,domain,weekly_periods,design_teachers,sort_order",semester:`eq.${progressSemester}`,order:"sort_order,subject"}),(a,b)=>comparePlans(a,b));
     const matrix=GRADES.map(g=>`<tr><th style="width:90px">${g}</th><td>${plans.filter(p=>p.grade===g).map(p=>`<a class="tag" href="#" data-plan="${p.id}">${esc(p.subject)}</a>`).join("")||'<span class="mut">（無）</span>'}</td></tr>`).join("");
     app.innerHTML=`<div class="card"><h2>教學進度總表</h2>
-    <div class="row"><div><label>學期</label><select id="pSemester">${semesterOptions(progressSemester)}</select></div>
-    <div><label>整年級檢視</label><select id="pGrade">${gradeOptions(progressGrade)}</select></div>
-    <button class="btn" id="pGradeGo">看整年級進度</button>
-    <button class="btn ghost" id="pWord">匯出整年級 Word</button></div>
+    <div class="row noprint"><div><label>學期</label><select id="pSemester">${semesterOptions(progressSemester)}</select></div>
+    <div><label>年級</label><select id="pGrade">${gradeOptions(progressGrade)}</select></div>
+    ${canExport()?`<button class="btn ghost" id="pWord">匯出本年級 Word</button>
+    <button class="btn ghost" id="pPrint">列印進度表</button>`:""}</div>
     <h3>${esc(semLabel(progressSemester))} 年級 × 科目</h3>
-    <div class="scroll"><table>${matrix}</table></div><div id="gradeView"></div></div>`;
-    $("#pSemester").onchange=()=>{progressSemester=$("#pSemester").value;viewProgress()};
-    document.querySelectorAll("[data-plan]").forEach(el=>el.onclick=e=>{e.preventDefault();viewPlanDetail(el.dataset.plan)});
-    const gradeHtml=async()=>{
-      progressGrade=$("#pGrade").value;
-      const gp=plans.filter(p=>p.grade===progressGrade);
-      const weeks=await fetchAll("course_weeks",{select:"course_plan_id,week_no,date_range,unit_name",semester:`eq.${progressSemester}`,grade:`eq.${progressGrade}`,order:"week_no"});
+    <div class="scroll"><table>${matrix}</table></div>
+    <div id="gradeView"><p class="mut">進度表載入中…</p></div></div>`;
+    bindPlanLinks(app);
+
+    const gradeHtml=async(forWord)=>{
+      const grade=progressGrade;
+      const gp=plans.filter(p=>p.grade===grade).sort(comparePlans);
+      if(!gp.length)return `<h3>${esc(semLabel(progressSemester))} ${esc(grade)}教學進度表</h3><p class="mut">本學期此年級尚無課程計畫。</p>`;
+      const weeks=await fetchAll("course_weeks",{select:"course_plan_id,week_no,date_range,unit_name,teaching_focus",semester:`eq.${progressSemester}`,grade:`eq.${grade}`,order:"week_no"});
       const byPlan={};weeks.forEach(w=>{(byPlan[w.course_plan_id]=byPlan[w.course_plan_id]||{})[w.week_no]=w});
-      let h=`<h3>${esc(progressGrade)}各科週次單元一覽</h3><div class="scroll"><table><tr><th>週次</th>${gp.map(p=>`<th>${esc(p.subject)}</th>`).join("")}</tr>`;
-      for(let i=1;i<=21;i++){h+=`<tr><td>${i}</td>${gp.map(p=>{const w=(byPlan[p.id]||{})[i];return `<td class="pre">${w?nl(w.unit_name||""):""}</td>`}).join("")}</tr>`}
-      return h+"</table></div>";
+      const weekDate=i=>{
+        const counts={};
+        gp.forEach(plan=>{const d=((byPlan[plan.id]||{})[i]||{}).date_range;if(d)counts[d]=(counts[d]||0)+1});
+        return Object.keys(counts).sort((a,b)=>counts[b]-counts[a]||a.localeCompare(b,"zh-Hant"))[0]||"";
+      };
+      let h=`<h3>${esc(semLabel(progressSemester))} ${esc(grade)}教學進度表</h3>
+      <p class="mut noprint">每格為該科該週單元與教學重點節錄；點科目或儲存格可看完整課程計畫。</p>
+      <div class="progress-scroll"><table class="progress-grid"><thead><tr><th class="week-col">週次</th>${gp.map(plan=>`<th>${forWord?esc(plan.subject):`<a href="#" data-plan="${plan.id}" title="查看${esc(plan.subject)}完整課程計畫">${esc(plan.subject)}</a>`}${plan.weekly_periods!=null?`<span class="progress-date">每週 ${esc(plan.weekly_periods)} 節</span>`:""}</th>`).join("")}</tr></thead><tbody>`;
+      for(let i=1;i<=21;i++){
+        const date=weekDate(i);
+        h+=`<tr><th class="week-col">第 ${i} 週${date?`<span class="progress-date">${esc(date)}</span>`:""}</th>`;
+        h+=gp.map(plan=>{
+          const w=(byPlan[plan.id]||{})[i];
+          if(!w||(!w.unit_name&&!w.teaching_focus))return `<td class="progress-cell progress-empty">—</td>`;
+          const unit=String(w.unit_name||"").trim();
+          const focus=excerptText(w.teaching_focus,40);
+          const fullTitle=[unit,w.teaching_focus].filter(Boolean).join("\n");
+          const inner=`${unit?`<div class="progress-unit">${nl(unit)}</div>`:""}${focus?`<div class="progress-focus">${esc(focus)}</div>`:""}`;
+          return `<td class="progress-cell">${forWord?`<div style="padding:4px">${inner}</div>`:`<a href="#" data-plan="${plan.id}" title="${esc(fullTitle)}" aria-label="查看${esc(plan.subject)}第 ${i} 週完整內容">${inner}</a>`}</td>`;
+        }).join("");
+        h+="</tr>";
+      }
+      return h+"</tbody></table></div>";
     };
-    $("#pGradeGo").onclick=async()=>{try{$("#gradeView").innerHTML=await gradeHtml()}catch(e){console.error(e);$("#gradeView").innerHTML=msg("讀取失敗。","err")}};
-    $("#pWord").onclick=async()=>{try{downloadWord(`${progressSemester}${$("#pGrade").value}教學進度表.doc`,`<h1>${esc(semLabel(progressSemester))} ${esc($("#pGrade").value)}教學進度表</h1>`+await gradeHtml())}catch(e){console.error(e);alert("匯出失敗")}};
+
+    const renderGrade=async()=>{
+      const token=++progressRenderToken;
+      const box=$("#gradeView");
+      if(box)box.innerHTML=`<p class="mut">${esc(progressGrade)}進度表載入中…</p>`;
+      try{
+        const html=await gradeHtml(false);
+        if(token!==progressRenderToken||currentView!=="progress")return;
+        const currentBox=$("#gradeView");
+        if(currentBox){currentBox.innerHTML=html;bindPlanLinks(currentBox)}
+      }catch(e){
+        console.error(e);
+        if(token===progressRenderToken&&$("#gradeView"))$("#gradeView").innerHTML=msg("進度表讀取失敗，請稍後再試。","err");
+      }
+    };
+
+    $("#pSemester").onchange=()=>{progressSemester=$("#pSemester").value;viewProgress()};
+    $("#pGrade").onchange=()=>{progressGrade=$("#pGrade").value;renderGrade()};
+    const pp=$("#pPrint");if(pp)pp.onclick=printExport;
+    const pw=$("#pWord");if(pw)pw.onclick=async()=>{
+      if(!guardExport())return;
+      const btn=$("#pWord");btn.disabled=true;
+      try{downloadWord(`${progressSemester}${progressGrade}教學進度表.doc`,`<h1>${esc(semLabel(progressSemester))} ${esc(progressGrade)}教學進度表</h1>`+await gradeHtml(true))}
+      catch(e){console.error(e);alert("匯出失敗")}
+      finally{btn.disabled=false}
+    };
+    await renderGrade();
   }catch(e){fail(e,"progress")}
 }
 
@@ -430,7 +505,7 @@ async function viewStats(){
   if(!statsFilter.semester)statsFilter.semester=currentSemester();
   busy();
   try{
-    const weeks=await fetchAll("course_weeks",{select:"grade,subject,week_no,periods,unit_name,issue_integration,vision",semester:`eq.${statsFilter.semester}`,order:"grade,subject,week_no"});
+    const weeks=sortRowsByGrade(await fetchAll("course_weeks",{select:"grade,subject,week_no,periods,unit_name,issue_integration,vision",semester:`eq.${statsFilter.semester}`,order:"subject,week_no"}),(a,b)=>String(a.subject||"").localeCompare(String(b.subject||""),"zh-Hant")||((a.week_no||0)-(b.week_no||0)));
     const cats=statsFilter.type==="issue"?[...dictNames("issue"),...dictNames("legacy_issue")]:[...new Set([...VISION_NEW,...dictNames("vision")])];
     if(!cats.includes(statsFilter.category))statsFilter.category=cats[0]||"";
     const field=statsFilter.type==="issue"?"issue_integration":"vision";
@@ -441,8 +516,8 @@ async function viewStats(){
       <div><label>學期</label><select id="sSemester">${semesterOptions(statsFilter.semester)}</select></div>
       <div><label>統計類型</label><select id="sType"><option value="issue" ${statsFilter.type==="issue"?"selected":""}>重大議題</option><option value="vision" ${statsFilter.type==="vision"?"selected":""}>學校願景</option></select></div>
       <div><label>類別</label><select id="sCategory">${cats.map(c=>`<option ${c===statsFilter.category?"selected":""}>${esc(c)}</option>`).join("")}</select></div>
-      <button class="btn ghost" id="sCSV">匯出 Excel(CSV)</button>
-      <button class="btn ghost" id="sWord">匯出 Word</button>
+      ${canExport()?`<button class="btn ghost" id="sCSV">匯出 Excel(CSV)</button>
+      <button class="btn ghost" id="sWord">匯出 Word</button>`:""}
     </div>
     <h3>各類別彙總（週次筆數）</h3>
     <p>${summary.map(s=>`<span class="tag ${s.name===statsFilter.category?"":"gray"}">${esc(s.name)}：${s.count}</span>`).join("")}</p>
@@ -454,10 +529,10 @@ async function viewStats(){
     $("#sSemester").onchange=()=>{statsFilter.semester=$("#sSemester").value;viewStats()};
     $("#sType").onchange=()=>{statsFilter.type=$("#sType").value;statsFilter.category="";viewStats()};
     $("#sCategory").onchange=()=>{statsFilter.category=$("#sCategory").value;viewStats()};
-    $("#sCSV").onclick=()=>downloadCSV(`${statsFilter.semester}${statsFilter.category}統計.csv`,
+    const sc=$("#sCSV");if(sc)sc.onclick=()=>downloadCSV(`${statsFilter.semester}${statsFilter.category}統計.csv`,
       [["年級","科目","單元名稱","週次","節數",statsFilter.type==="issue"?"議題融入":"學校願景"],
        ...rows.map(w=>[w.grade,w.subject,w.unit_name,w.week_no,w.periods,w[field]])]);
-    $("#sWord").onclick=()=>downloadWord(`${statsFilter.semester}${statsFilter.category}統計.doc`,
+    const sw=$("#sWord");if(sw)sw.onclick=()=>downloadWord(`${statsFilter.semester}${statsFilter.category}統計.doc`,
       `<h1>${esc(semLabel(statsFilter.semester))} ${esc(statsFilter.category)}統計</h1>`+$("#statsTable").outerHTML);
   }catch(e){fail(e,"stats")}
 }
@@ -473,6 +548,7 @@ async function viewAttachments(){
     if(attFilter.category)params.category=`eq.${attFilter.category}`;
     if(attFilter.status)params.link_status=`eq.${attFilter.status}`;
     let rows=await fetchAll("attachments",params);
+    rows.sort((a,b)=>String(b.semester||"").localeCompare(String(a.semester||""))||String(a.category||"").localeCompare(String(b.category||""),"zh-Hant")||compareGrades(a.grade,b.grade)||String(a.title||"").localeCompare(String(b.title||""),"zh-Hant"));
     if(attFilter.keyword)rows=rows.filter(r=>[r.title,r.uploaded_by,r.subject,r.grade].join(" ").includes(attFilter.keyword));
     const cats=[...new Set([...ATT_CATEGORIES,...rows.map(r=>r.category).filter(Boolean)])];
     app.innerHTML=`<div class="card"><h2>校訂課程附件專區</h2>
@@ -544,7 +620,7 @@ function attachmentForm(r){
 async function viewFlexible(){
   busy();
   try{
-    const rows=await fetchAll("flexible_plans",{select:"*",order:"semester.desc"});
+    const rows=(await fetchAll("flexible_plans",{select:"*",order:"semester.desc"})).sort((a,b)=>String(b.semester||"").localeCompare(String(a.semester||""))||compareGrades(a.grade,b.grade)||String(a.subject_a||a.subject_b||"").localeCompare(String(b.subject_a||b.subject_b||""),"zh-Hant"));
     app.innerHTML=`<div class="card"><h2>彈性課程計畫（舊資料唯讀保存）</h2>
     <p class="mut">共 ${rows.length} 筆（1081 起）。</p>
     <div class="scroll"><table><tr><th>學期</th><th>課程名稱</th><th>年級</th><th>領域</th><th>教師</th><th></th></tr>
@@ -676,7 +752,7 @@ async function viewEvaluations(){
     </div>
     <p class="mut">共 ${rows.length} 筆。新填報每學期一筆；舊資料為依科目多筆，他人紀錄唯讀。</p><div id="evMsg"></div>
     <div class="scroll"><table><tr><th>填表教師</th><th>授課年級</th><th>教學領域</th><th>教科書版本</th><th>填寫時間</th><th></th></tr>
-    ${rows.map(r=>`<tr><td>${esc(r.teacher_name)}</td><td>${esc((r.grades||[]).join("、"))}</td>
+    ${rows.map(r=>`<tr><td>${esc(r.teacher_name)}</td><td>${esc(sortedGrades(r.grades).join("、"))}</td>
       <td>${esc((r.domains||[]).join("、"))}</td><td>${esc((r.textbooks||[]).join("、"))}</td>
       <td>${esc((r.filled_at||r.created_at||"").slice(0,10))}</td>
       <td><button class="btn small ghost" data-ev-view="${r.id}">檢視</button>
@@ -687,7 +763,7 @@ async function viewEvaluations(){
     const en=$("#evNew");if(en)en.onclick=()=>evalForm(null);
     const ec=$("#evCSV");if(ec)ec.onclick=()=>downloadCSV(`${evalSemester}課程評鑑.csv`,
       [["學期","教師","授課年級","教學領域","教科書版本",...QA_PLAN,...QA_TEACH,"質化說明1","質化說明2","省思1","省思2"],
-       ...rows.map(r=>[r.semester,r.teacher_name,(r.grades||[]).join("、"),(r.domains||[]).join("、"),(r.textbooks||[]).join("、"),
+       ...rows.map(r=>[r.semester,r.teacher_name,sortedGrades(r.grades).join("、"),(r.domains||[]).join("、"),(r.textbooks||[]).join("、"),
          r.qa1,r.qa2,r.qa3,r.qa4,r.qa5,r.qa6,r.qa7,r.qa8,r.qa9,r.qa10,r.qualitative_1,r.qualitative_2,r.reflection_1,r.reflection_2])]);
     document.querySelectorAll("[data-ev-view]").forEach(b=>b.onclick=()=>evalDetail(rows.find(r=>r.id===b.dataset.evView)));
     document.querySelectorAll("[data-ev-edit]").forEach(b=>b.onclick=()=>evalForm(rows.find(r=>r.id===b.dataset.evEdit)));
@@ -701,7 +777,7 @@ function evalDetail(r){
   const qa=(labels,start)=>labels.map((n,i)=>`<tr><th style="width:220px">${esc(n)}</th><td>${esc(r["qa"+(start+i)]||"")}</td></tr>`).join("");
   $("#evalDetail").innerHTML=`<div class="card"><h3>${esc(semLabel(r.semester))} 課程實施評鑑表 — ${esc(r.teacher_name)}</h3>
   <div class="scroll"><table>
-  <tr><th style="width:220px">授課年級</th><td>${esc((r.grades||[]).join("、"))}</td></tr>
+  <tr><th style="width:220px">授課年級</th><td>${esc(sortedGrades(r.grades).join("、"))}</td></tr>
   <tr><th>教學領域</th><td>${esc((r.domains||[]).join("、"))}</td></tr>
   <tr><th>教科書版本</th><td>${esc((r.textbooks||[]).join("、"))}</td></tr>
   <tr><th colspan="2">課程規劃</th></tr>${qa(QA_PLAN,1)}
@@ -739,7 +815,7 @@ function evalForm(r){
   $("#efCancel").onclick=()=>{$("#evalDetail").innerHTML=""};
   $("#efSave").onclick=async()=>{
     const body={semester:$("#efSemester").value,teacher_name:$("#efTeacher").value.trim(),
-      grades:checkedValues("evGrades"),domains:checkedValues("evDomains"),textbooks:checkedValues("evBooks"),
+      grades:sortedGrades(checkedValues("evGrades")),domains:checkedValues("evDomains"),textbooks:checkedValues("evBooks"),
       qualitative_1:$("#efQ1").value.trim(),qualitative_2:$("#efQ2").value.trim(),
       reflection_1:$("#efR1").value.trim(),reflection_2:$("#efR2").value.trim(),filled_at:new Date().toISOString()};
     for(let i=1;i<=10;i++){const sel=document.querySelector(`input[name="qa${i}"]:checked`);body["qa"+i]=sel?sel.value:null}
@@ -776,7 +852,7 @@ async function viewAdmin(){
     <button class="btn" id="adAddSem">新增學期</button></div>
     <h3>科目維護</h3>
     <div class="scroll"><table><tr><th>科目名稱</th><th>適用年級</th><th>領域</th><th>預設節次</th><th>操作</th></tr>
-    ${subjects.map(s=>`<tr><td>${esc(s.name)}</td><td>${esc((s.grades||[]).join("、"))}</td><td>${esc(s.domain||"")}</td><td>${esc(s.default_periods==null?"":s.default_periods)}</td>
+    ${subjects.map(s=>`<tr><td>${esc(s.name)}</td><td>${esc(sortedGrades(s.grades).join("、"))}</td><td>${esc(s.domain||"")}</td><td>${esc(s.default_periods==null?"":s.default_periods)}</td>
       <td><button class="btn small ghost" data-subj-edit="${s.id}">編輯</button> <button class="btn small danger" data-subj-del="${s.id}">刪除</button></td></tr>`).join("")}
     </table></div>
     <div class="row" style="margin-top:10px">
@@ -870,7 +946,7 @@ async function viewAdmin(){
       try{await api(`/rest/v1/attachments?id=eq.${b.dataset.pendingMissing}`,{method:"PATCH",body:{link_status:"missing"}});viewAdmin()}
       catch(e){console.error(e);note("標記失敗。")}});
     document.querySelectorAll("[data-export]").forEach(b=>b.onclick=async()=>{
-      try{const rows=await fetchAll(b.dataset.export,{select:"*",order:"created_at"});
+      try{let rows=await fetchAll(b.dataset.export,{select:"*",order:"created_at"});if(rows.some(r=>r.grade))rows=sortRowsByGrade(rows);
         if(!rows.length){note("無資料可匯出。");return}
         const cols=Object.keys(rows[0]).filter(c=>c!=="legacy_raw");
         downloadCSV(`${b.dataset.export}.csv`,[cols,...rows.map(r=>cols.map(c=>typeof r[c]==="object"&&r[c]!=null?JSON.stringify(r[c]):r[c]))]);
