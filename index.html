@@ -35,6 +35,9 @@ th{background:var(--blue2)}.scroll{overflow-x:auto}
 .grid2{display:grid;grid-template-columns:1fr 1fr;gap:12px}.grid3{display:grid;grid-template-columns:repeat(3,1fr);gap:12px}
 @media(max-width:760px){.grid2,.grid3{grid-template-columns:1fr}header h1{font-size:20px}th,td{font-size:14px}}
 a{color:var(--blue)}details{margin:6px 0}summary{cursor:pointer;color:var(--blue)}
+.code-item{margin:0 0 5px;line-height:1.5}.code-item:last-child{margin-bottom:0}.code{font-weight:700;color:var(--blue);white-space:nowrap}.code-sub{color:var(--mut);font-size:13.5px;margin:1px 0 0 2px}
+.code-preview{margin-top:6px;background:#f8fbff;border:1px solid var(--line);border-radius:8px;padding:8px 10px;font-size:14px;max-height:220px;overflow:auto}
+.code-preview:empty{display:none}
 .weekedit td{min-width:110px}.weekedit textarea{min-height:52px}.weekedit input{width:100%}
 .progress-scroll{overflow:auto;max-height:75vh;border:1px solid var(--line);border-radius:10px;background:#fff}
 .progress-grid{width:max-content;min-width:100%;border-collapse:separate;border-spacing:0}
@@ -104,7 +107,7 @@ function prevSemester(s){const y=+s.slice(0,3),t=+s[3];return t===2?`${y}1`:`${y
 function csvCell(v){let s=String(v==null?"":v);if(/^\s*[=+\-@\t\r]/.test(s))s="'"+s;return '"'+s.replace(/"/g,'""')+'"'}
 function download(name,content,type){if(!guardExport())return;const b=new Blob([content],{type:type||"text/plain;charset=utf-8"});const a=document.createElement("a");a.href=URL.createObjectURL(b);a.download=name;a.click();setTimeout(()=>URL.revokeObjectURL(a.href),4000)}
 function downloadCSV(name,rows){download(name,"\ufeff"+rows.map(r=>r.map(csvCell).join(",")).join("\r\n"),"text/csv;charset=utf-8")}
-function downloadWord(name,bodyHtml){const html=`<html xmlns:o="urn:schemas-microsoft-com:office:office" xmlns:w="urn:schemas-microsoft-com:office:word"><head><meta charset="utf-8"><style>body{font-family:"標楷體","DFKai-SB",serif;font-size:12pt}table{border-collapse:collapse;width:100%}th,td{border:1px solid #333;padding:4px 6px;vertical-align:top}h1{font-size:18pt;text-align:center}h2{font-size:14pt}</style></head><body>${bodyHtml}</body></html>`;download(name,html,"application/msword;charset=utf-8")}
+function downloadWord(name,bodyHtml){const html=`<html xmlns:o="urn:schemas-microsoft-com:office:office" xmlns:w="urn:schemas-microsoft-com:office:word"><head><meta charset="utf-8"><style>body{font-family:"標楷體","DFKai-SB",serif;font-size:12pt}table{border-collapse:collapse;width:100%}th,td{border:1px solid #333;padding:4px 6px;vertical-align:top}h1{font-size:18pt;text-align:center}h2{font-size:14pt}.code{font-weight:bold}.code-sub{color:#444;font-size:11pt}</style></head><body>${bodyHtml}</body></html>`;download(name,html,"application/msword;charset=utf-8")}
 
 // ---------- Supabase REST ----------
 async function refreshSession(){
@@ -134,6 +137,82 @@ async function fetchAll(table,params){
     out.push(...rows);if(rows.length<page)break;offset+=page;
   }
   return out;
+}
+// ---------- 課程內涵代碼字典（competency_dict） ----------
+// item_type：S=總綱核心素養、 B=學習表現、 A=學習內容（curriculum_version='new'）
+const CORE_CODE_FIELDS=[["core_competency_codes","S"],["learning_performance_codes","B"],["learning_content_codes","A"]];
+const DOMAIN_ALIASES={"綜合活動領域":"綜合領域","藝文領域":"藝術領域","健體領域":"健康與體育領域","英語":"英語文領域"};
+const competencyCache=new Map();   // "type|domain|normCode" -> row|null；domain="*" 為跨領域備援
+const competencyLoaded=new Set();  // 已查詢過的 "type|domain|normCode"
+function parseCodes(v){return String(v==null?"":v).split(/[,，、;；\n]+/).map(x=>x.trim()).filter(Boolean)}
+function normCode(c){
+  return String(c||"").trim().replace(/\s+/g,"").replace(/[－–—]/g,"-")
+    .replace(/Ⅰ/g,"I").replace(/Ⅱ/g,"II").replace(/Ⅲ/g,"III").replace(/Ⅳ/g,"IV").replace(/Ⅴ/g,"V");
+}
+function codeVariants(c){
+  const raw=String(c||"").trim(), out=new Set([raw]);
+  for(let round=0;round<3;round++){ // 反覆套用至穩定，涵蓋 視E-III-1 / 視 E-Ⅲ-1 等組合
+    [...out].forEach(v=>{
+      out.add(v.replace(/\s+/g,""));
+      out.add(v.replace(/-III-/g,"-Ⅲ-").replace(/-II-/g,"-Ⅱ-").replace(/-I-/g,"-Ⅰ-"));
+      out.add(v.replace(/Ⅲ/g,"III").replace(/Ⅱ/g,"II").replace(/Ⅰ/g,"I"));
+      const m=v.match(/^([\u4e00-\u9fff])([A-Za-z].*)$/); if(m)out.add(m[1]+" "+m[2]); // 如 視E-Ⅲ-1 -> 視 E-Ⅲ-1
+    });
+  }
+  return [...out].filter(Boolean);
+}
+function competencyKey(type,domain,code){return type+"|"+(domain||"")+"|"+normCode(code)}
+async function ensureCompetencyDict(cores,fallbackDomain){
+  const needed=new Map();
+  (cores||[]).forEach(c=>{
+    const domain=(c&&c.domain)||fallbackDomain||"";
+    CORE_CODE_FIELDS.forEach(([field,type])=>{
+      parseCodes(c&&c[field]).forEach(code=>{
+        const k=competencyKey(type,domain,code);
+        if(!competencyLoaded.has(k))needed.set(k,{type,domain,code});
+      });
+    });
+  });
+  if(!needed.size)return;
+  const variants=[...new Set([...needed.values()].flatMap(x=>codeVariants(x.code)))];
+  try{
+    const rows=await fetchAll("competency_dict",{
+      select:"domain,code,content,item_type,code_b,content_b",
+      curriculum_version:"eq.new",
+      item_type:"in.(S,B,A)",
+      code:"in.("+variants.map(v=>'"'+v.replace(/"/g,"")+'"').join(",")+")"
+    });
+    rows.forEach(r=>{
+      if(!r.code)return;
+      competencyCache.set(competencyKey(r.item_type,r.domain,r.code),r);
+      const anyKey=competencyKey(r.item_type,"*",r.code);
+      if(!competencyCache.has(anyKey))competencyCache.set(anyKey,r);
+    });
+    needed.forEach((x,k)=>{
+      competencyLoaded.add(k);
+      if(!competencyCache.has(k)){
+        const alias=DOMAIN_ALIASES[x.domain];
+        const row=(alias&&competencyCache.get(competencyKey(x.type,alias,x.code)))
+          ||competencyCache.get(competencyKey(x.type,"*",x.code))||null;
+        competencyCache.set(k,row);
+      }
+    });
+  }catch(e){console.error("competency_dict",e)} // 字典讀取失敗時僅顯示代碼，不阻擋詳情頁
+}
+function competencyRow(type,code,domain){
+  return competencyCache.get(competencyKey(type,domain,code))
+    ||competencyCache.get(competencyKey(type,DOMAIN_ALIASES[domain],code))
+    ||competencyCache.get(competencyKey(type,"*",code))||null;
+}
+function codeWithTextHtml(type,code,domain){
+  const r=competencyRow(type,code,domain);
+  if(!r||!r.content)return `<div class="code-item"><span class="code">${esc(code)}</span></div>`;
+  let h=`<div class="code-item"><span class="code">${esc(code)}</span> ${esc(r.content)}`;
+  if(type==="S"&&r.content_b)h+=`<div class="code-sub">${r.code_b?esc(r.code_b)+" ":""}${esc(r.content_b)}</div>`;
+  return h+"</div>";
+}
+function codesWithTextHtml(value,type,domain){
+  return parseCodes(value).map(code=>codeWithTextHtml(type,code,domain)).join("");
 }
 async function loadProfile(){
   profile=null;if(!session)return;
@@ -234,6 +313,7 @@ async function fetchPlanBundle(id){
   if(!plans.length)throw new Error("not found");
   const weeks=await fetchAll("course_weeks",{select:"*",course_plan_id:`eq.${id}`,order:"week_no"});
   const cores=await fetchAll("course_cores",{select:"*",course_plan_id:`eq.${id}`,order:"created_at"});
+  await ensureCompetencyDict(cores,plans[0].domain);
   return {plan:plans[0],weeks,cores};
 }
 function planDetailHtml(plan,weeks,cores){
@@ -245,7 +325,7 @@ function planDetailHtml(plan,weeks,cores){
   ${row("課程目標",plan.goal)}${row("學期成績計算",plan.score_method)}${row("學習評量指標",plan.assessment_indicators)}
   ${row("課後延伸學習",plan.extension)}</table></div>
   <h3>二、課程內涵</h3><div class="scroll"><table><tr><th>總綱核心素養</th><th>學習表現</th><th>學習內容</th><th>補充說明</th></tr>
-  ${cores.map(c=>`<tr><td class="pre">${nl(c.core_competency_codes||"")}</td><td class="pre">${nl(c.learning_performance_codes||"")}</td><td class="pre">${nl(c.learning_content_codes||"")}</td><td class="pre">${nl(c.legacy_other||"")}</td></tr>`).join("")||`<tr><td colspan="4">（無資料）</td></tr>`}
+  ${cores.map(c=>`<tr><td>${codesWithTextHtml(c.core_competency_codes,"S",c.domain||plan.domain)}</td><td>${codesWithTextHtml(c.learning_performance_codes,"B",c.domain||plan.domain)}</td><td>${codesWithTextHtml(c.learning_content_codes,"A",c.domain||plan.domain)}</td><td class="pre">${nl(c.legacy_other||"")}</td></tr>`).join("")||`<tr><td colspan="4">（無資料）</td></tr>`}
   </table></div>
   <h3>三、教學規劃（週次）</h3><div class="scroll"><table><tr><th>週次</th><th>日期</th><th>單元名稱</th><th>教學重點</th><th>學習重點</th><th>學習評量</th><th>議題融入</th><th>學校願景</th></tr>
   ${weeks.map(w=>`<tr><td>${w.week_no}</td><td>${esc(w.date_range||"")}</td><td class="pre">${nl(w.unit_name||"")}</td><td class="pre">${nl(w.teaching_focus||"")}</td><td class="pre">${nl(w.learning_focus||"")}</td><td class="pre">${nl(w.assessment||"")}</td><td class="pre">${nl(w.issue_integration||"")}</td><td class="pre">${nl(w.vision||"")}</td></tr>`).join("")||`<tr><td colspan="8">（無週次資料）</td></tr>`}
@@ -350,17 +430,34 @@ function viewPlanEdit(plan,weeks,cores){
   </table></div>
   <p class="mut">評量方式與議題勾選後，儲存時會併入左側文字欄。完成度請自行確認：簡述必填、內涵至少一列、週表單元與教學重點必填。</p>
   <p><button class="btn" id="eSave">儲存全部</button> <button class="btn ghost" id="eBack">返回檢視</button></p></div>`;
+  let corePreviewTimer=null, corePreviewToken=0;
+  const updateCorePreviews=async()=>{
+    const token=++corePreviewToken;
+    const domainEl=$("#eDomain"), domain=(domainEl&&domainEl.value.trim())||plan.domain||"";
+    await ensureCompetencyDict(collectCores(),domain);
+    if(token!==corePreviewToken||!$("#coreRows"))return;
+    document.querySelectorAll("[data-core]").forEach(el=>{
+      CORE_CODE_FIELDS.forEach(([field,type])=>{
+        const ta=el.querySelector(`[data-cf="${field}"]`), pv=el.querySelector(`[data-preview="${field}"]`);
+        if(ta&&pv)pv.innerHTML=codesWithTextHtml(ta.value,type,domain);
+      });
+    });
+  };
+  const scheduleCorePreviews=()=>{clearTimeout(corePreviewTimer);corePreviewTimer=setTimeout(updateCorePreviews,400)};
   const renderCores=rows=>{
     $("#coreRows").innerHTML=rows.map((c,i)=>`<div class="grid2" data-core="${i}" style="border:1px solid var(--line);border-radius:10px;padding:10px;margin-bottom:8px">
-      <div><label>總綱核心素養代碼</label><textarea data-cf="core_competency_codes">${esc(c.core_competency_codes||"")}</textarea></div>
-      <div><label>學習表現代碼</label><textarea data-cf="learning_performance_codes">${esc(c.learning_performance_codes||"")}</textarea></div>
-      <div><label>學習內容代碼</label><textarea data-cf="learning_content_codes">${esc(c.learning_content_codes||"")}</textarea></div>
+      <div><label>總綱核心素養代碼</label><textarea data-cf="core_competency_codes" placeholder="如：A1, B1, C2">${esc(c.core_competency_codes||"")}</textarea><div class="code-preview" data-preview="core_competency_codes"></div></div>
+      <div><label>學習表現代碼</label><textarea data-cf="learning_performance_codes" placeholder="如：1-I-1, 2-I-1">${esc(c.learning_performance_codes||"")}</textarea><div class="code-preview" data-preview="learning_performance_codes"></div></div>
+      <div><label>學習內容代碼</label><textarea data-cf="learning_content_codes" placeholder="如：Aa-I-1, Ab-I-1">${esc(c.learning_content_codes||"")}</textarea><div class="code-preview" data-preview="learning_content_codes"></div></div>
       <div><label>補充說明</label><textarea data-cf="legacy_other">${esc(c.legacy_other||"")}</textarea>
       <button class="btn small danger" data-core-del="${i}">刪除此列</button></div></div>`).join("");
     document.querySelectorAll("[data-core-del]").forEach(b=>b.onclick=()=>{const cur=collectCores();cur.splice(+b.dataset.coreDel,1);renderCores(cur.length?cur:[{}])});
+    document.querySelectorAll("#coreRows [data-cf]").forEach(ta=>ta.addEventListener("input",scheduleCorePreviews));
+    updateCorePreviews();
   };
   const collectCores=()=>[...document.querySelectorAll("[data-core]")].map(el=>{const o={};el.querySelectorAll("[data-cf]").forEach(t=>o[t.dataset.cf]=t.value.trim()||null);return o});
   renderCores(coreRows);
+  $("#eDomain").addEventListener("input",scheduleCorePreviews);
   $("#coreAdd").onclick=()=>{const cur=collectCores();cur.push({});renderCores(cur)};
   $("#eBack").onclick=()=>viewPlanDetail(plan.id);
   $("#eCopy").onclick=async()=>{
