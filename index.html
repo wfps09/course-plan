@@ -301,6 +301,24 @@ function viewChangePassword(){
   $("#pwNew").addEventListener("keydown",e=>{if(e.key==="Enter")$("#pwConfirm").focus()});
 }
 
+// ---------- 週次日期（管理員統一管理） ----------
+const semesterWeeksCache={};
+async function fetchSemesterWeeks(semester,force){
+  if(!force&&semesterWeeksCache[semester])return semesterWeeksCache[semester];
+  let rows=[];
+  try{rows=await fetchAll("semester_weeks",{select:"*",semester:`eq.${semester}`,order:"week_no"})}catch(e){console.error(e)}
+  semesterWeeksCache[semester]=rows;return rows;
+}
+function weekDateRange(d){
+  if(!d)return "";
+  const a=(d.date_start||"").trim(),b=(d.date_end||"").trim();
+  return a&&b?`${a} 至 ${b}`:(a||b);
+}
+function applySemesterWeekDates(weeks,dates){
+  const map={};(dates||[]).forEach(d=>map[d.week_no]=d);
+  return (weeks||[]).map(w=>{const r=weekDateRange(map[w.week_no]);return r?Object.assign({},w,{date_range:r}):w});
+}
+
 // ---------- 課程計畫查詢 ----------
 let planFilter={semester:"",grade:"",subject:"",keyword:""};
 async function viewPlans(){
@@ -342,8 +360,9 @@ async function fetchPlanBundle(id){
   if(!plans.length)throw new Error("not found");
   const weeks=await fetchAll("course_weeks",{select:"*",course_plan_id:`eq.${id}`,order:"week_no"});
   const cores=await fetchAll("course_cores",{select:"*",course_plan_id:`eq.${id}`,order:"created_at"});
+  const semesterWeeks=await fetchSemesterWeeks(plans[0].semester);
   await ensureCompetencyDict(cores,plans[0].domain);
-  return {plan:plans[0],weeks,cores};
+  return {plan:plans[0],weeks:applySemesterWeekDates(weeks,semesterWeeks),cores,semesterWeeks};
 }
 function planDetailHtml(plan,weeks,cores){
   const row=(k,v)=>`<tr><th style="width:170px">${k}</th><td class="pre">${nl(v||"")}</td></tr>`;
@@ -404,11 +423,10 @@ function viewPlanNew(){
   };
 }
 async function defaultWeeks(semester,plan){
-  let dates=[];
-  try{dates=await fetchAll("semester_weeks",{select:"*",semester:`eq.${semester}`,order:"week_no"})}catch(e){console.error(e)}
+  const dates=await fetchSemesterWeeks(semester);
   const out=[];
   for(let i=1;i<=21;i++){const d=dates.find(x=>x.week_no===i);
-    out.push({course_plan_id:plan.id,semester,grade:plan.grade,subject:plan.subject,week_no:i,date_range:d?`${d.date_start||""} 至 ${d.date_end||""}`:"",unit_name:"",teaching_focus:"",learning_focus:"",assessment:"",issue_integration:"",vision:""})}
+    out.push({course_plan_id:plan.id,semester,grade:plan.grade,subject:plan.subject,week_no:i,date_range:weekDateRange(d),unit_name:"",teaching_focus:"",learning_focus:"",assessment:"",issue_integration:"",vision:""})}
   return out;
 }
 function checkGroup(name,options,selected){
@@ -416,9 +434,11 @@ function checkGroup(name,options,selected){
   return `<div class="checks">${options.map(o=>`<label><input type="checkbox" data-check="${name}" value="${esc(o)}" ${sel.has(o)?"checked":""}>${esc(o)}</label>`).join("")}</div>`;
 }
 function checkedValues(name){return [...document.querySelectorAll(`[data-check="${name}"]:checked`)].map(x=>x.value)}
-function viewPlanEdit(plan,weeks,cores){
+async function viewPlanEdit(plan,weeks,cores){
   if(!planEditable(plan)){app.innerHTML=msg("此計畫所屬學期已封存，僅管理員可修正。","err");return}
   const issues=dictNames("issue"), visions=[...new Set([...VISION_NEW,...dictNames("vision")])], assess=dictNames("assessment");
+  const semesterWeeks=await fetchSemesterWeeks(plan.semester);
+  weeks=applySemesterWeekDates(weeks,semesterWeeks);
   const weekMap={};weeks.forEach(w=>weekMap[w.week_no]=w);
   const allWeeks=[];for(let i=1;i<=21;i++)allWeeks.push(weekMap[i]||{week_no:i,date_range:"",unit_name:"",teaching_focus:"",learning_focus:"",assessment:"",issue_integration:"",vision:""});
   const textbookSel=TEXTBOOKS.filter(t=>(plan.textbook||"").includes(t));
@@ -444,9 +464,10 @@ function viewPlanEdit(plan,weeks,cores){
   <h3>二、課程內涵</h3><div id="coreRows"></div>
   <button class="btn ghost small" id="coreAdd">＋ 新增一列內涵</button>
   <h3>三、教學規劃（1–21 週）</h3>
+  <p class="mut">週次日期由管理員在後台統一管理，教師表單僅顯示、不可修改。</p>
   <div class="scroll"><table class="weekedit"><tr><th style="width:44px">週</th><th style="width:120px">日期</th><th>單元名稱*</th><th>教學重點*</th><th>學習重點</th><th>學習評量*</th><th>議題融入</th><th>學校願景</th></tr>
   ${allWeeks.map(w=>`<tr data-week="${w.week_no}"><td>${w.week_no}</td>
-    <td><input data-f="date_range" value="${esc(w.date_range||"")}"></td>
+    <td><input data-f="date_range" value="${esc(w.date_range||"")}" readonly title="週次日期由管理員在後台統一管理" style="background:#f3f4f6;color:#374151"></td>
     <td><textarea data-f="unit_name">${esc(w.unit_name||"")}</textarea></td>
     <td><textarea data-f="teaching_focus">${esc(w.teaching_focus||"")}</textarea></td>
     <td><textarea data-f="learning_focus">${esc(w.learning_focus||"")}</textarea></td>
@@ -530,6 +551,9 @@ function viewPlanEdit(plan,weeks,cores){
     if(errs.length){$("#eMsg").innerHTML=msg("請先補齊："+errs.join("；"),"err");window.scrollTo(0,0);return}
     $("#eSave").disabled=true;
     try{
+      const freshDates=await fetchSemesterWeeks(plan.semester,true);
+      const dateMap={};freshDates.forEach(d=>dateMap[d.week_no]=weekDateRange(d));
+      weekData.forEach(w=>{if(dateMap[w.week_no])w.date_range=dateMap[w.week_no]});
       await api(`/rest/v1/course_plans?id=eq.${plan.id}`,{method:"PATCH",body});
       await api("/rest/v1/course_weeks?on_conflict=course_plan_id,week_no",{method:"POST",headers:{Prefer:"resolution=merge-duplicates"},body:weekData});
       await api(`/rest/v1/course_cores?course_plan_id=eq.${plan.id}`,{method:"DELETE"});
@@ -565,8 +589,11 @@ async function viewProgress(){
       const gp=plans.filter(p=>p.grade===grade).sort(comparePlans);
       if(!gp.length)return `<h3>${esc(semLabel(progressSemester))} ${esc(grade)}教學進度表</h3><p class="mut">本學期此年級尚無課程計畫。</p>`;
       const weeks=await fetchAll("course_weeks",{select:"course_plan_id,week_no,date_range,unit_name,teaching_focus",semester:`eq.${progressSemester}`,grade:`eq.${grade}`,order:"week_no"});
+      const semesterWeeks=await fetchSemesterWeeks(progressSemester);
+      const semesterDateMap={};semesterWeeks.forEach(d=>semesterDateMap[d.week_no]=weekDateRange(d));
       const byPlan={};weeks.forEach(w=>{(byPlan[w.course_plan_id]=byPlan[w.course_plan_id]||{})[w.week_no]=w});
       const weekDate=i=>{
+        if(semesterDateMap[i])return semesterDateMap[i];
         const counts={};
         gp.forEach(plan=>{const d=((byPlan[plan.id]||{})[i]||{}).date_range;if(d)counts[d]=(counts[d]||0)+1});
         return Object.keys(counts).sort((a,b)=>counts[b]-counts[a]||a.localeCompare(b,"zh-Hant"))[0]||"";
@@ -976,6 +1003,11 @@ async function viewAdmin(){
     </table></div>
     <div class="row" style="margin-top:10px"><div><label>新增學期（4 碼，如 1161）</label><input id="adNewSem" type="text" maxlength="4" placeholder="1161"></div>
     <button class="btn" id="adAddSem">新增學期</button></div>
+    <h3>週次日期管理</h3>
+    <p class="mut">週次日期統一由此輸入，教師課程計畫表單僅顯示。日期格式如 8/31（月/日）。</p>
+    <div class="row"><div><label>學期</label><select id="adWeekSemester">${semesterOptions(currentSemester())}</select></div>
+    <button class="btn" id="adSaveWeeks">儲存週次日期</button></div>
+    <div id="adWeeks"><p class="mut">週次日期載入中…</p></div>
     <h3>科目維護</h3>
     <div class="scroll"><table><tr><th>科目名稱</th><th>適用年級</th><th>領域</th><th>預設節次</th><th>操作</th></tr>
     ${subjects.map(s=>`<tr><td>${esc(s.name)}</td><td>${esc(sortedGrades(s.grades).join("、"))}</td><td>${esc(s.domain||"")}</td><td>${esc(s.default_periods==null?"":s.default_periods)}</td>
@@ -1032,6 +1064,36 @@ async function viewAdmin(){
       if(!/^[0-9]{4}$/.test(v)){note("學期須為 4 碼數字，如 1161。");return}
       try{await api("/rest/v1/semesters",{method:"POST",body:{semester:v,is_current:false,is_archived:false}});
         await loadBase();viewAdmin()}catch(e){console.error(e);note("新增學期失敗（可能已存在）。")}};
+    const WEEK_NAMES=["一","二","三","四","五","六","七","八","九","十","十一","十二","十三","十四","十五","十六","十七","十八","十九","二十","二十一"];
+    const renderAdminWeeks=async()=>{
+      const sem=$("#adWeekSemester").value;
+      const box=$("#adWeeks");box.innerHTML=`<p class="mut">週次日期載入中…</p>`;
+      const rows=await fetchSemesterWeeks(sem,true);
+      if($("#adWeekSemester").value!==sem)return;
+      const map={};rows.forEach(r=>map[r.week_no]=r);
+      box.innerHTML=`<div class="scroll"><table><tr><th>週次</th><th>起始日期</th><th>結束日期</th><th>備註</th></tr>
+      ${Array.from({length:21},(_,i)=>i+1).map(n=>{const r=map[n]||{};return `<tr data-admin-week="${n}"><td>第 ${n} 週</td>
+        <td><input data-wf="date_start" value="${esc(r.date_start||"")}" placeholder="8/31" style="width:90px"></td>
+        <td><input data-wf="date_end" value="${esc(r.date_end||"")}" placeholder="9/4" style="width:90px"></td>
+        <td><input data-wf="note" value="${esc(r.note||"")}" style="width:100%;min-width:200px"></td></tr>`}).join("")}
+      </table></div>`;
+    };
+    $("#adWeekSemester").onchange=renderAdminWeeks;
+    renderAdminWeeks();
+    $("#adSaveWeeks").onclick=async()=>{
+      const sem=$("#adWeekSemester").value;
+      const rows=[...document.querySelectorAll("[data-admin-week]")].map(tr=>{
+        const n=+tr.dataset.adminWeek;const get=f=>tr.querySelector(`[data-wf="${f}"]`).value.trim();
+        return {semester:sem,week_no:n,week_name:WEEK_NAMES[n-1],date_start:get("date_start")||null,date_end:get("date_end")||null,note:get("note")||null};
+      });
+      const bad=rows.filter(r=>(r.date_start&&!/^\d{1,2}\/\d{1,2}$/.test(r.date_start))||(r.date_end&&!/^\d{1,2}\/\d{1,2}$/.test(r.date_end))).map(r=>r.week_no);
+      if(bad.length){note(`第 ${bad.join("、")} 週日期格式不正確，請用月/日，如 8/31。`);return}
+      try{
+        await api("/rest/v1/semester_weeks?on_conflict=semester,week_no",{method:"POST",headers:{Prefer:"resolution=merge-duplicates"},body:rows});
+        delete semesterWeeksCache[sem];
+        note(`${semLabel(sem)}週次日期已儲存，教師表單將顯示新日期。`,true);
+      }catch(e){console.error(e);note("週次日期儲存失敗，請確認管理員登入狀態。")}
+    };
     $("#adAddSubj").onclick=async()=>{
       const name=$("#adSubjName").value.trim();if(!name){note("請填科目名稱。");return}
       try{await api("/rest/v1/subjects",{method:"POST",body:{name,domain:$("#adSubjDomain").value.trim()||null,default_periods:+$("#adSubjPeriods").value||null,grades:[]}});
