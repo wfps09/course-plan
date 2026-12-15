@@ -1,0 +1,909 @@
+<!DOCTYPE html>
+<html lang="zh-Hant">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<meta name="robots" content="noindex, nofollow">
+<title>萬福國小課程計畫</title>
+<style>
+:root{--blue:#1d5fa8;--blue2:#e8f1fa;--ink:#24313f;--mut:#64748b;--line:#d7e0ea;--bg:#f4f7fb;--ok:#177245;--warn:#b45309;--bad:#b42318}
+*{box-sizing:border-box}body{margin:0;font-family:"Noto Sans TC","PingFang TC","Microsoft JhengHei",sans-serif;background:var(--bg);color:var(--ink);line-height:1.55}
+header{background:linear-gradient(135deg,#174a82,#1d5fa8);color:#fff;padding:18px 16px 12px}
+header h1{margin:0;font-size:24px;letter-spacing:.04em}header p{margin:4px 0 0;opacity:.88;font-size:14px}
+nav{display:flex;flex-wrap:wrap;gap:6px;padding:10px 16px;background:#fff;border-bottom:1px solid var(--line);position:sticky;top:0;z-index:20}
+nav button{border:1px solid var(--line);background:#fff;border-radius:999px;padding:7px 14px;cursor:pointer;font-size:15px}
+nav button.on{background:var(--blue);color:#fff;border-color:var(--blue)}
+nav .sp{flex:1}.who{align-self:center;color:var(--mut);font-size:14px}
+main{max-width:1180px;margin:0 auto;padding:18px 14px 60px}
+.card{background:#fff;border:1px solid var(--line);border-radius:12px;padding:16px;margin:0 0 14px;box-shadow:0 1px 3px rgba(20,50,90,.05)}
+h2{margin:2px 0 12px;font-size:20px}h3{margin:16px 0 8px;font-size:17px}
+.row{display:flex;flex-wrap:wrap;gap:10px;align-items:end}.row>*{flex:0 1 auto}
+label{display:block;font-size:13px;color:var(--mut);margin:0 0 3px}
+input,select,textarea{font:inherit;padding:8px 10px;border:1px solid #b9c7d6;border-radius:8px;background:#fff;max-width:100%}
+textarea{width:100%;min-height:64px}input[type=text],input[type=email],input[type=password],input[type=number]{min-width:0}
+.btn{background:var(--blue);color:#fff;border:0;border-radius:8px;padding:9px 16px;cursor:pointer;font-size:15px}
+.btn:disabled{opacity:.5;cursor:not-allowed}.btn.ghost{background:#fff;color:var(--blue);border:1px solid var(--blue)}
+.btn.danger{background:var(--bad)}.btn.small{padding:5px 10px;font-size:14px}
+table{width:100%;border-collapse:collapse;background:#fff}th,td{border:1px solid var(--line);padding:7px 9px;vertical-align:top;text-align:left;font-size:14.5px}
+th{background:var(--blue2)}.scroll{overflow-x:auto}
+.tag{display:inline-block;background:var(--blue2);color:var(--blue);border-radius:999px;padding:1px 9px;font-size:13px;margin:1px 2px}
+.tag.gray{background:#eef2f7;color:var(--mut)}.tag.warn{background:#fef3c7;color:var(--warn)}
+.msg{padding:11px 14px;border-radius:10px;margin:0 0 12px}.msg.err{background:#fef2f2;border:1px solid #fecaca;color:var(--bad)}
+.msg.ok{background:#ecfdf5;border:1px solid #a7f3d0;color:var(--ok)}.msg.info{background:var(--blue2);border:1px solid #bfd7f2}
+.mut{color:var(--mut);font-size:14px}.pre{white-space:pre-wrap;word-break:break-word}
+.checks{display:flex;flex-wrap:wrap;gap:6px 14px}.checks label{display:flex;gap:5px;align-items:center;color:var(--ink);font-size:15px;margin:0}
+.grid2{display:grid;grid-template-columns:1fr 1fr;gap:12px}.grid3{display:grid;grid-template-columns:repeat(3,1fr);gap:12px}
+@media(max-width:760px){.grid2,.grid3{grid-template-columns:1fr}header h1{font-size:20px}th,td{font-size:14px}}
+a{color:var(--blue)}details{margin:6px 0}summary{cursor:pointer;color:var(--blue)}
+.weekedit td{min-width:110px}.weekedit textarea{min-height:52px}.weekedit input{width:100%}
+footer{max-width:1180px;margin:0 auto;padding:0 14px 30px;color:var(--mut);font-size:13px}
+@media print{nav,header p,.noprint{display:none!important}body{background:#fff}main{max-width:none}.card{border:0;box-shadow:none}}
+</style>
+</head>
+<body>
+<header>
+<h1>萬福國小課程計畫</h1>
+<p>課程計畫查詢與填報・教學進度總表・議題與願景統計・證書研習・課程評鑑</p>
+</header>
+<nav id="nav"></nav>
+<main id="app"><div class="card">載入中…</div></main>
+<footer>萬福國小校內使用。課程計畫與統計公開查詢；證書與評鑑需登入。</footer>
+<script>
+"use strict";
+const SUPABASE_URL="https://wvmlsvncemibykzuuqbu.supabase.co";
+const SUPABASE_KEY="sb_publishable_b9FT-Gxs748Iy-QA-q8YeA_WGcmz6Xd"; // 前端公開金鑰（publishable）
+const GRADES=["一年級","二年級","三年級","四年級","五年級","六年級"];
+const TEXTBOOKS=["康軒","南一","翰林","真平","巨岩","知識家","小石頭","教師自編教材","自編教材"];
+const VISION_NEW=["健康","活力","創新","卓越"];
+const EVAL_DOMAINS=["國語文（含閱讀）","英語文（異同看世界）","數學（魔數解碼）","社會","生活","自然","藝術（視覺）","藝術（音樂）","健康","體育","綜合活動","萬福好時光","國際文化","智慧探索","特需課程","本土語文（閩南語）","本土語文（客家語）","原住民族語（阿美族語）","新住民語（印尼語）","新住民語（越南語）","新住民語（柬埔寨語）"];
+const EVAL_BOOKS=["康軒","南一","翰林","真平","巨岩","知識家","小石頭","自編教材"];
+const QA_PLAN=["結合學校願景","評估學生能力","擬定適切目標","運用教學策略","善用教學資源"];
+const QA_TEACH=["課程進度掌握","師生互動狀況","差異化的教學","多元學習評量","實施補救教學"];
+const CERT_ITEMS=[["native_hakka","本土語中高級認證-客語"],["native_minnan","本土語中高級認證-閩語"],["native_indigenous","本土語中高級認證-原住民語"],["native_sign_language","本土語中高級認證-手語"],["moe_info_cert","教育部資訊能力認證"],["taipei_info_cert","臺北市資訊能力檢定"],["taipei_info_advanced_cert","臺北市資訊能力進階檢定"],["taipei_mentor_cert","臺北市教學輔導教師證書"],["taipei_mentor_cert_union","臺北市教學輔導教師證書（教師會）"],["evaluation_intro","教師專業發展評鑑初階認證"],["evaluation_advanced","教師專業發展評鑑進階認證"],["mentor_certification","教學輔導教師認證"],["natural_endorsement","教育部自然領域加註專長"],["english_endorsement","教育部英語加註專長"],["sports_specialty","體育專長"],["music_specialty","音樂專長"],["art_specialty","美術專長"],["counseling_specialty","輔導專長"],["special_education_specialty","特殊教育專長"],["family_education_specialty","家庭教育專長"],["admin_knowledge_cert","行政知能證書"],["principal_training_cert","校長培育證書"],["other_cert","其他認證或證書"]];
+const TRAINING_ITEMS=[["environmental_education","環境教育 3h"],["gender_equality","性別平等 3h"],["family_education","家庭教育 3h"],["child_rights_convention","兒童權利公約 3h"],["special_education_training","特殊教育 3h"],["info_literacy","資訊素養 3h"],["native_language_training","本土語言 3h"],["indigenous_education","原住民族教育 3h"],["suicide_prevention","自殺防治 3h"],["cpr","CPR 8h"],["evaluation_intro_training","教專初階培訓 6h"],["evaluation_advanced_training","教專進階培訓 36h"],["other_training","其他研習"]];
+const NATIVE_YEARS=[["native_hakka","客語"],["native_minnan","閩語"],["native_indigenous","原住民語"],["native_sign_language","手語"]];
+const CERT_DETAILS=[["english","英語認證說明"],["natural","自然領域說明"],["music","音樂專長說明"],["sports","體育專長說明"],["counseling","輔導專長說明"],["native_language","本土語證書說明"],["evaluation","教師專業發展評鑑說明"],["mentor","教學輔導教師說明"]];
+
+let session=null, profile=null, semesters=[], dictItems=[], subjects=[], currentView="plans", booted=false;
+const $=s=>document.querySelector(s), app=$("#app");
+function esc(v){return String(v==null?"":v).replace(/[&<>"']/g,c=>({"&":"&amp;","<":"&lt;",">":"&gt;",'"':"&quot;","'":"&#39;"}[c]))}
+function nl(v){return esc(v).replace(/\n/g,"<br>")}
+function msg(html,type){return `<div class="msg ${type||"info"}">${html}</div>`}
+function busy(t){app.innerHTML=`<div class="card">${esc(t||"載入中…")}</div>`}
+function fail(e,where){console.error(where||"",e);app.innerHTML=msg("資料讀取失敗，請稍後再試。若持續發生，請通知管理員。","err")}
+function isAdmin(){return profile&&profile.role==="admin"&&profile.is_active}
+function isTeacher(){return profile&&(profile.role==="admin"||profile.role==="teacher")&&profile.is_active}
+function semLabel(s){if(!s||s.length!==4)return s||"";return `${s.slice(0,3)} 學年度第 ${s[3]} 學期（${s}）`}
+function currentSemester(){const c=semesters.find(s=>s.is_current);return c?c.semester:(semesters[0]?semesters[0].semester:"1151")}
+function semArchived(s){const r=semesters.find(x=>x.semester===s);return !!(r&&r.is_archived)}
+function prevSemester(s){const y=+s.slice(0,3),t=+s[3];return t===2?`${y}1`:`${y-1}2`}
+function csvCell(v){let s=String(v==null?"":v);if(/^\s*[=+\-@\t\r]/.test(s))s="'"+s;return '"'+s.replace(/"/g,'""')+'"'}
+function download(name,content,type){const b=new Blob([content],{type:type||"text/plain;charset=utf-8"});const a=document.createElement("a");a.href=URL.createObjectURL(b);a.download=name;a.click();setTimeout(()=>URL.revokeObjectURL(a.href),4000)}
+function downloadCSV(name,rows){download(name,"\ufeff"+rows.map(r=>r.map(csvCell).join(",")).join("\r\n"),"text/csv;charset=utf-8")}
+function downloadWord(name,bodyHtml){const html=`<html xmlns:o="urn:schemas-microsoft-com:office:office" xmlns:w="urn:schemas-microsoft-com:office:word"><head><meta charset="utf-8"><style>body{font-family:"標楷體","DFKai-SB",serif;font-size:12pt}table{border-collapse:collapse;width:100%}th,td{border:1px solid #333;padding:4px 6px;vertical-align:top}h1{font-size:18pt;text-align:center}h2{font-size:14pt}</style></head><body>${bodyHtml}</body></html>`;download(name,html,"application/msword;charset=utf-8")}
+
+// ---------- Supabase REST ----------
+async function refreshSession(){
+  if(!session||!session.refresh_token)return false;
+  try{
+    const r=await fetch(`${SUPABASE_URL}/auth/v1/token?grant_type=refresh_token`,{method:"POST",headers:{apikey:SUPABASE_KEY,"Content-Type":"application/json"},body:JSON.stringify({refresh_token:session.refresh_token})});
+    if(!r.ok)throw new Error("refresh "+r.status);
+    session=await r.json();localStorage.setItem("cp_session",JSON.stringify(session));return true;
+  }catch(e){console.error(e);session=null;profile=null;localStorage.removeItem("cp_session");return false}
+}
+async function api(path,opts){
+  opts=opts||{};
+  if(session&&session.expires_at&&session.expires_at*1000<Date.now()+60000)await refreshSession();
+  const headers=Object.assign({apikey:SUPABASE_KEY,Authorization:"Bearer "+(session?session.access_token:SUPABASE_KEY)},opts.headers||{});
+  if(opts.body&&typeof opts.body!=="string"){headers["Content-Type"]="application/json";opts.body=JSON.stringify(opts.body)}
+  const r=await fetch(SUPABASE_URL+path,Object.assign({},opts,{headers}));
+  const text=await r.text();let data=null;try{data=text?JSON.parse(text):null}catch(e){data=text}
+  if(!r.ok){console.error(path,r.status,data);const err=new Error("api "+r.status);err.status=r.status;err.data=data;throw err}
+  return data;
+}
+function qs(params){const u=new URLSearchParams();Object.keys(params).forEach(k=>{if(params[k]!=null&&params[k]!=="")u.set(k,params[k])});return u.toString()}
+async function fetchAll(table,params){
+  const out=[];const page=1000;let offset=0;
+  while(true){
+    const p=Object.assign({},params,{limit:page,offset});
+    const rows=await api(`/rest/v1/${table}?${qs(p)}`);
+    out.push(...rows);if(rows.length<page)break;offset+=page;
+  }
+  return out;
+}
+async function loadProfile(){
+  profile=null;if(!session)return;
+  try{const rows=await api(`/rest/v1/profiles?select=*&id=eq.${session.user.id}`);profile=rows[0]||null}
+  catch(e){console.error(e)}
+}
+async function login(account,password){
+  const email=account.includes("@")?account:account+"@wfps.tp.edu.tw";
+  const r=await fetch(`${SUPABASE_URL}/auth/v1/token?grant_type=password`,{method:"POST",headers:{apikey:SUPABASE_KEY,"Content-Type":"application/json"},body:JSON.stringify({email,password})});
+  const data=await r.json().catch(()=>null);
+  if(!r.ok){console.error(data);throw new Error("login failed")}
+  session=data;localStorage.setItem("cp_session",JSON.stringify(session));await loadProfile();
+}
+async function logout(){
+  try{if(session)await api("/auth/v1/logout",{method:"POST"})}catch(e){console.error(e)}
+  session=null;profile=null;localStorage.removeItem("cp_session");renderNav();show("plans");
+}
+// ---------- 導覽 ----------
+const VIEWS=[["plans","課程計畫"],["progress","教學進度總表"],["stats","議題與願景統計"],["attachments","校訂課程附件"],["flexible","彈性課程"],["certificates","證書與研習"],["evaluations","課程評鑑"],["admin","後台管理"]];
+function renderNav(){
+  let h=VIEWS.filter(v=>v[0]!=="admin"||isAdmin()).map(v=>`<button data-view="${v[0]}" class="${currentView===v[0]?"on":""}">${v[1]}</button>`).join("");
+  h+=`<span class="sp"></span>`;
+  if(session)h+=`<span class="who">${esc(profile?(profile.display_name||profile.teacher_name||""):"")}${isAdmin()?"（管理員）":""}</span><button id="btnLogout">登出</button>`;
+  else h+=`<button id="btnLogin" class="${currentView==="login"?"on":""}">教師登入</button>`;
+  $("#nav").innerHTML=h;
+  document.querySelectorAll("#nav [data-view]").forEach(b=>b.onclick=()=>show(b.dataset.view));
+  const bl=$("#btnLogin");if(bl)bl.onclick=()=>show("login");
+  const bo=$("#btnLogout");if(bo)bo.onclick=logout;
+}
+function show(view){
+  currentView=view;renderNav();window.scrollTo(0,0);
+  const fn={plans:viewPlans,progress:viewProgress,stats:viewStats,attachments:viewAttachments,flexible:viewFlexible,certificates:viewCertificates,evaluations:viewEvaluations,admin:viewAdmin,login:viewLogin}[view];
+  if(fn)fn();
+}
+function semesterOptions(sel,includeAll){
+  return (includeAll?`<option value="">全部學期</option>`:"")+semesters.map(s=>`<option value="${s.semester}" ${s.semester===sel?"selected":""}>${esc(semLabel(s.semester))}${s.is_current?"（目前）":""}${s.is_archived?"（封存）":""}</option>`).join("");
+}
+function gradeOptions(sel,includeAll){return (includeAll?`<option value="">全部年級</option>`:"")+GRADES.map(g=>`<option ${g===sel?"selected":""}>${g}</option>`).join("")}
+function dictNames(cat){return dictItems.filter(d=>d.category===cat&&d.is_active!==false).sort((a,b)=>(a.sort_order||0)-(b.sort_order||0)).map(d=>d.name)}
+function needLogin(title){
+  app.innerHTML=`<div class="card"><h2>${esc(title)}</h2>${msg("此區需登入後使用。")}<button class="btn" onclick="show('login')">前往登入</button></div>`;
+}
+function viewLogin(){
+  app.innerHTML=`<div class="card" style="max-width:460px;margin:30px auto"><h2>教師登入</h2>
+  <p class="mut">請輸入管理員開通的帳號（email，或帳號將自動補 @wfps.tp.edu.tw）與密碼。</p>
+  <div id="loginMsg"></div>
+  <label>帳號</label><input id="liAccount" type="text" autocomplete="username" style="width:100%">
+  <label style="margin-top:10px">密碼</label><input id="liPassword" type="password" autocomplete="current-password" style="width:100%">
+  <p><button class="btn" id="liBtn" style="width:100%">登入</button></p></div>`;
+  const go=async()=>{const a=$("#liAccount").value.trim(),p=$("#liPassword").value;
+    if(!a||!p){$("#loginMsg").innerHTML=msg("請輸入帳號與密碼。","err");return}
+    $("#liBtn").disabled=true;
+    try{await login(a,p);renderNav();show("plans")}
+    catch(e){$("#loginMsg").innerHTML=msg("登入失敗，請確認帳號密碼，或聯絡管理員開通帳號。","err");$("#liBtn").disabled=false}};
+  $("#liBtn").onclick=go;
+  $("#liPassword").addEventListener("keydown",e=>{if(e.key==="Enter")go()});
+  $("#liAccount").addEventListener("keydown",e=>{if(e.key==="Enter")$("#liPassword").focus()});
+}
+
+// ---------- 課程計畫查詢 ----------
+let planFilter={semester:"",grade:"",subject:"",keyword:""};
+async function viewPlans(){
+  if(!planFilter.semester)planFilter.semester=currentSemester();
+  busy();
+  try{
+    const plans=await fetchAll("course_plans",{select:"*",semester:`eq.${planFilter.semester}`,order:"grade,sort_order,subject"});
+    const subjectList=[...new Set(plans.map(p=>p.subject))];
+    let list=plans.filter(p=>(!planFilter.grade||p.grade===planFilter.grade)&&(!planFilter.subject||p.subject===planFilter.subject));
+    if(planFilter.keyword){
+      const kw=planFilter.keyword.replace(/[%_]/g,"");
+      const weeks=await fetchAll("course_weeks",{select:"course_plan_id",semester:`eq.${planFilter.semester}`,or:`(unit_name.ilike.*${kw}*,teaching_focus.ilike.*${kw}*)`});
+      const ids=new Set(weeks.map(w=>w.course_plan_id));
+      list=list.filter(p=>ids.has(p.id)||[p.goal,p.design_teachers,p.subject].join(" ").includes(kw));
+    }
+    app.innerHTML=`<div class="card"><h2>課程計畫查詢</h2>
+    <div class="row">
+      <div><label>學期</label><select id="fSemester">${semesterOptions(planFilter.semester)}</select></div>
+      <div><label>年級</label><select id="fGrade">${gradeOptions(planFilter.grade,true)}</select></div>
+      <div><label>科目</label><select id="fSubject"><option value="">全部科目</option>${subjectList.map(s=>`<option ${s===planFilter.subject?"selected":""}>${esc(s)}</option>`).join("")}</select></div>
+      <div style="flex:1;min-width:180px"><label>關鍵字（單元名稱、教學重點、教師）</label><input id="fKeyword" type="text" value="${esc(planFilter.keyword)}" style="width:100%"></div>
+      <button class="btn" id="fGo">查詢</button>
+      ${isTeacher()?`<button class="btn ghost" id="fNew">新增課程計畫</button>`:""}
+    </div>
+    <p class="mut">共 ${list.length} 筆${semArchived(planFilter.semester)?"；此學期已封存，僅管理員可修正。":""}</p>
+    <div class="scroll"><table><tr><th>年級</th><th>科目</th><th>領域</th><th>每週節次</th><th>教材來源</th><th>設計教師</th><th></th></tr>
+    ${list.map(p=>`<tr><td>${esc(p.grade)}</td><td><a href="#" data-plan="${p.id}">${esc(p.subject)}</a></td><td>${esc(p.domain||"")}</td><td>${esc(p.weekly_periods==null?"":p.weekly_periods)}</td><td>${esc(p.textbook||"")}</td><td>${esc(p.design_teachers||"")}</td><td><button class="btn small ghost" data-plan="${p.id}">檢視</button></td></tr>`).join("")||`<tr><td colspan="7">查無資料</td></tr>`}
+    </table></div></div>`;
+    const go=()=>{planFilter={semester:$("#fSemester").value,grade:$("#fGrade").value,subject:$("#fSubject").value,keyword:$("#fKeyword").value.trim()};viewPlans()};
+    $("#fGo").onclick=go;$("#fKeyword").addEventListener("keydown",e=>{if(e.key==="Enter")go()});
+    $("#fSemester").onchange=()=>{planFilter.semester=$("#fSemester").value;planFilter.subject="";viewPlans()};
+    document.querySelectorAll("[data-plan]").forEach(el=>el.onclick=e=>{e.preventDefault();viewPlanDetail(el.dataset.plan)});
+    const bn=$("#fNew");if(bn)bn.onclick=()=>viewPlanNew();
+  }catch(e){fail(e,"plans")}
+}
+function planEditable(p){return isAdmin()||(isTeacher()&&!p.is_archived&&!semArchived(p.semester))}
+async function fetchPlanBundle(id){
+  const plans=await api(`/rest/v1/course_plans?select=*&id=eq.${id}`);
+  if(!plans.length)throw new Error("not found");
+  const weeks=await fetchAll("course_weeks",{select:"*",course_plan_id:`eq.${id}`,order:"week_no"});
+  const cores=await fetchAll("course_cores",{select:"*",course_plan_id:`eq.${id}`,order:"created_at"});
+  return {plan:plans[0],weeks,cores};
+}
+function planDetailHtml(plan,weeks,cores){
+  const row=(k,v)=>`<tr><th style="width:170px">${k}</th><td class="pre">${nl(v||"")}</td></tr>`;
+  return `<h2>${esc(semLabel(plan.semester))} ${esc(plan.grade)} ${esc(plan.subject)}</h2>
+  <h3>一、課程簡述</h3><div class="scroll"><table>
+  ${row("學習領域",plan.domain)}${row("課程類別",plan.course_category)}${row("教學對象",plan.grade)}
+  ${row("每週節次",plan.weekly_periods)}${row("教材來源",plan.textbook)}${row("設計教師",plan.design_teachers)}
+  ${row("課程目標",plan.goal)}${row("學期成績計算",plan.score_method)}${row("學習評量指標",plan.assessment_indicators)}
+  ${row("課後延伸學習",plan.extension)}</table></div>
+  <h3>二、課程內涵</h3><div class="scroll"><table><tr><th>總綱核心素養</th><th>學習表現</th><th>學習內容</th><th>補充說明</th></tr>
+  ${cores.map(c=>`<tr><td class="pre">${nl(c.core_competency_codes||"")}</td><td class="pre">${nl(c.learning_performance_codes||"")}</td><td class="pre">${nl(c.learning_content_codes||"")}</td><td class="pre">${nl(c.legacy_other||"")}</td></tr>`).join("")||`<tr><td colspan="4">（無資料）</td></tr>`}
+  </table></div>
+  <h3>三、教學規劃（週次）</h3><div class="scroll"><table><tr><th>週次</th><th>日期</th><th>單元名稱</th><th>教學重點</th><th>學習重點</th><th>學習評量</th><th>議題融入</th><th>學校願景</th></tr>
+  ${weeks.map(w=>`<tr><td>${w.week_no}</td><td>${esc(w.date_range||"")}</td><td class="pre">${nl(w.unit_name||"")}</td><td class="pre">${nl(w.teaching_focus||"")}</td><td class="pre">${nl(w.learning_focus||"")}</td><td class="pre">${nl(w.assessment||"")}</td><td class="pre">${nl(w.issue_integration||"")}</td><td class="pre">${nl(w.vision||"")}</td></tr>`).join("")||`<tr><td colspan="8">（無週次資料）</td></tr>`}
+  </table></div>`;
+}
+async function viewPlanDetail(id){
+  busy();
+  try{
+    const {plan,weeks,cores}=await fetchPlanBundle(id);
+    app.innerHTML=`<div class="card">
+    <div class="row noprint" style="margin-bottom:8px">
+      <button class="btn ghost" id="dBack">← 返回列表</button>
+      ${planEditable(plan)?`<button class="btn" id="dEdit">編輯此計畫</button>`:""}
+      <button class="btn ghost" id="dWord">匯出 Word</button>
+      <button class="btn ghost" id="dPrint">列印 / 存 PDF</button>
+      ${isAdmin()?`<button class="btn danger" id="dDel">刪除計畫</button>`:""}
+    </div><div id="dMsg"></div>${planDetailHtml(plan,weeks,cores)}</div>`;
+    $("#dBack").onclick=()=>show("plans");
+    const be=$("#dEdit");if(be)be.onclick=()=>viewPlanEdit(plan,weeks,cores);
+    $("#dWord").onclick=()=>downloadWord(`${plan.semester}${plan.grade}${plan.subject}課程計畫.doc`,`<h1>萬福國小課程計畫</h1>`+planDetailHtml(plan,weeks,cores));
+    $("#dPrint").onclick=()=>window.print();
+    const bd=$("#dDel");if(bd)bd.onclick=async()=>{if(!confirm("確定刪除此課程計畫（含週次與內涵）？"))return;
+      try{await api(`/rest/v1/course_plans?id=eq.${plan.id}`,{method:"DELETE"});show("plans")}
+      catch(e){console.error(e);$("#dMsg").innerHTML=msg("刪除失敗。","err")}};
+  }catch(e){fail(e,"plan detail")}
+}
+// ---------- 課程計畫新增 / 編輯 ----------
+function viewPlanNew(){
+  if(!isTeacher()){needLogin("新增課程計畫");return}
+  app.innerHTML=`<div class="card"><h2>新增課程計畫</h2><div id="nMsg"></div>
+  <div class="grid3">
+    <div><label>學期</label><select id="nSemester">${semesterOptions(currentSemester())}</select></div>
+    <div><label>年級</label><select id="nGrade">${gradeOptions("一年級")}</select></div>
+    <div><label>科目</label><input id="nSubject" type="text" list="subjectList" style="width:100%"><datalist id="subjectList">${subjects.map(s=>`<option value="${esc(s.name)}">`).join("")}</datalist></div>
+    <div><label>領域</label><input id="nDomain" type="text" style="width:100%"></div>
+    <div><label>課程類別</label><select id="nCategory"><option>領域學習課程</option><option>彈性學習課程</option>${dictNames("course_category").map(n=>`<option>${esc(n)}</option>`).join("")}</select></div>
+  </div>
+  <p><button class="btn" id="nCreate">建立並開始填寫</button> <button class="btn ghost" onclick="show('plans')">取消</button></p></div>`;
+  $("#nCreate").onclick=async()=>{
+    const body={semester:$("#nSemester").value,grade:$("#nGrade").value,subject:$("#nSubject").value.trim(),domain:$("#nDomain").value.trim()||null,course_category:$("#nCategory").value};
+    if(!body.subject){$("#nMsg").innerHTML=msg("請填寫科目。","err");return}
+    try{
+      const rows=await api("/rest/v1/course_plans",{method:"POST",headers:{Prefer:"return=representation"},body});
+      const weeks=await defaultWeeks(body.semester,rows[0]);
+      viewPlanEdit(rows[0],weeks,[]);
+    }catch(e){console.error(e);$("#nMsg").innerHTML=msg(e.status===409?"該學期年級科目已有計畫，請直接編輯既有計畫。":"建立失敗，請確認學期未封存且欄位正確。","err")}
+  };
+}
+async function defaultWeeks(semester,plan){
+  let dates=[];
+  try{dates=await fetchAll("semester_weeks",{select:"*",semester:`eq.${semester}`,order:"week_no"})}catch(e){console.error(e)}
+  const out=[];
+  for(let i=1;i<=21;i++){const d=dates.find(x=>x.week_no===i);
+    out.push({course_plan_id:plan.id,semester,grade:plan.grade,subject:plan.subject,week_no:i,date_range:d?`${d.date_start||""} 至 ${d.date_end||""}`:"",unit_name:"",teaching_focus:"",learning_focus:"",assessment:"",issue_integration:"",vision:""})}
+  return out;
+}
+function checkGroup(name,options,selected){
+  const sel=new Set(selected||[]);
+  return `<div class="checks">${options.map(o=>`<label><input type="checkbox" data-check="${name}" value="${esc(o)}" ${sel.has(o)?"checked":""}>${esc(o)}</label>`).join("")}</div>`;
+}
+function checkedValues(name){return [...document.querySelectorAll(`[data-check="${name}"]:checked`)].map(x=>x.value)}
+function viewPlanEdit(plan,weeks,cores){
+  if(!planEditable(plan)){app.innerHTML=msg("此計畫所屬學期已封存，僅管理員可修正。","err");return}
+  const issues=dictNames("issue"), visions=[...new Set([...VISION_NEW,...dictNames("vision")])], assess=dictNames("assessment");
+  const weekMap={};weeks.forEach(w=>weekMap[w.week_no]=w);
+  const allWeeks=[];for(let i=1;i<=21;i++)allWeeks.push(weekMap[i]||{week_no:i,date_range:"",unit_name:"",teaching_focus:"",learning_focus:"",assessment:"",issue_integration:"",vision:""});
+  const textbookSel=TEXTBOOKS.filter(t=>(plan.textbook||"").includes(t));
+  const coreRows=cores.length?cores:[{core_competency_codes:"",learning_performance_codes:"",learning_content_codes:"",legacy_other:""}];
+  app.innerHTML=`<div class="card"><h2>編輯課程計畫：${esc(semLabel(plan.semester))} ${esc(plan.grade)} ${esc(plan.subject)}</h2>
+  <div id="eMsg"></div>
+  <div class="row"><button class="btn ghost" id="eCopy">複製上學期內容</button><span class="mut">複製同年級同科目上一學期（${prevSemester(plan.semester)}）的簡述、內涵與週表，覆蓋目前表單內容（尚未儲存）。</span></div>
+  <h3>一、課程簡述</h3>
+  <div class="grid3">
+    <div><label>領域</label><input id="eDomain" type="text" value="${esc(plan.domain||"")}" style="width:100%"></div>
+    <div><label>課程類別</label><input id="eCategory" type="text" value="${esc(plan.course_category||"")}" style="width:100%"></div>
+    <div><label>每週節次（1–10）*</label><input id="ePeriods" type="number" min="1" max="10" step="1" value="${esc(plan.weekly_periods==null?"":plan.weekly_periods)}" style="width:100%"></div>
+    <div><label>設計教師 *</label><input id="eTeachers" type="text" value="${esc(plan.design_teachers||"")}" style="width:100%"></div>
+  </div>
+  <label style="margin-top:10px">教材來源 *（至少一項，可再補文字）</label>${checkGroup("textbook",TEXTBOOKS,textbookSel)}
+  <input id="eTextbookOther" type="text" placeholder="教材來源補充文字" value="${esc(plan.textbook||"")}" style="width:100%;margin-top:6px">
+  <div class="grid2" style="margin-top:10px">
+    <div><label>課程目標 *</label><textarea id="eGoal" rows="4">${esc(plan.goal||"")}</textarea></div>
+    <div><label>學期成績計算 *</label><textarea id="eScore" rows="4">${esc(plan.score_method||"")}</textarea></div>
+    <div><label>學習評量指標 *</label><textarea id="eIndicators" rows="4">${esc(plan.assessment_indicators||"")}</textarea></div>
+    <div><label>課後延伸學習</label><textarea id="eExtension" rows="4">${esc(plan.extension||"")}</textarea></div>
+  </div>
+  <h3>二、課程內涵</h3><div id="coreRows"></div>
+  <button class="btn ghost small" id="coreAdd">＋ 新增一列內涵</button>
+  <h3>三、教學規劃（1–21 週）</h3>
+  <div class="scroll"><table class="weekedit"><tr><th style="width:44px">週</th><th style="width:120px">日期</th><th>單元名稱*</th><th>教學重點*</th><th>學習重點</th><th>學習評量*</th><th>議題融入</th><th>學校願景</th></tr>
+  ${allWeeks.map(w=>`<tr data-week="${w.week_no}"><td>${w.week_no}</td>
+    <td><input data-f="date_range" value="${esc(w.date_range||"")}"></td>
+    <td><textarea data-f="unit_name">${esc(w.unit_name||"")}</textarea></td>
+    <td><textarea data-f="teaching_focus">${esc(w.teaching_focus||"")}</textarea></td>
+    <td><textarea data-f="learning_focus">${esc(w.learning_focus||"")}</textarea></td>
+    <td><textarea data-f="assessment" placeholder="如：紙筆測驗, 口語評量">${esc(w.assessment||"")}</textarea>
+      <details><summary>勾選評量方式</summary>${checkGroup("assess_"+w.week_no,assess,assess.filter(a=>(w.assessment||"").includes(a)))}</details></td>
+    <td><textarea data-f="issue_integration" placeholder="議題代碼或名稱">${esc(w.issue_integration||"")}</textarea>
+      <details><summary>勾選議題</summary>${checkGroup("issue_"+w.week_no,issues,issues.filter(a=>(w.issue_integration||"").includes(a)||(w.issue_integration||"").includes(a.replace("教育",""))))}</details></td>
+    <td>${checkGroup("vision_"+w.week_no,visions,visions.filter(a=>(w.vision||"").includes(a)))}
+      <input data-f="vision_other" placeholder="其他願景文字" value="${esc(visions.some(a=>(w.vision||"").includes(a))?"":(w.vision||""))}"></td></tr>`).join("")}
+  </table></div>
+  <p class="mut">評量方式與議題勾選後，儲存時會併入左側文字欄。完成度請自行確認：簡述必填、內涵至少一列、週表單元與教學重點必填。</p>
+  <p><button class="btn" id="eSave">儲存全部</button> <button class="btn ghost" id="eBack">返回檢視</button></p></div>`;
+  const renderCores=rows=>{
+    $("#coreRows").innerHTML=rows.map((c,i)=>`<div class="grid2" data-core="${i}" style="border:1px solid var(--line);border-radius:10px;padding:10px;margin-bottom:8px">
+      <div><label>總綱核心素養代碼</label><textarea data-cf="core_competency_codes">${esc(c.core_competency_codes||"")}</textarea></div>
+      <div><label>學習表現代碼</label><textarea data-cf="learning_performance_codes">${esc(c.learning_performance_codes||"")}</textarea></div>
+      <div><label>學習內容代碼</label><textarea data-cf="learning_content_codes">${esc(c.learning_content_codes||"")}</textarea></div>
+      <div><label>補充說明</label><textarea data-cf="legacy_other">${esc(c.legacy_other||"")}</textarea>
+      <button class="btn small danger" data-core-del="${i}">刪除此列</button></div></div>`).join("");
+    document.querySelectorAll("[data-core-del]").forEach(b=>b.onclick=()=>{const cur=collectCores();cur.splice(+b.dataset.coreDel,1);renderCores(cur.length?cur:[{}])});
+  };
+  const collectCores=()=>[...document.querySelectorAll("[data-core]")].map(el=>{const o={};el.querySelectorAll("[data-cf]").forEach(t=>o[t.dataset.cf]=t.value.trim()||null);return o});
+  renderCores(coreRows);
+  $("#coreAdd").onclick=()=>{const cur=collectCores();cur.push({});renderCores(cur)};
+  $("#eBack").onclick=()=>viewPlanDetail(plan.id);
+  $("#eCopy").onclick=async()=>{
+    if(!confirm("複製上學期內容覆蓋目前表單？（尚未儲存，可再修改）"))return;
+    try{
+      const prev=await api(`/rest/v1/course_plans?select=*&semester=eq.${prevSemester(plan.semester)}&grade=eq.${encodeURIComponent(plan.grade)}&subject=eq.${encodeURIComponent(plan.subject)}`);
+      if(!prev.length){$("#eMsg").innerHTML=msg("找不到上學期同年級同科目計畫。","err");return}
+      const b=await fetchPlanBundle(prev[0].id);
+      const merged=Object.assign({},b.plan,{id:plan.id,semester:plan.semester,grade:plan.grade,subject:plan.subject,is_archived:plan.is_archived});
+      const ws=b.weeks.map(w=>Object.assign({},w,{id:undefined,course_plan_id:plan.id,semester:plan.semester}));
+      const cs=b.cores.map(c=>Object.assign({},c,{id:undefined,course_plan_id:plan.id,semester:plan.semester}));
+      viewPlanEdit(merged,ws,cs);
+      setTimeout(()=>{const m=$("#eMsg");if(m)m.innerHTML=msg("已複製上學期內容，請確認後按「儲存全部」。","ok")},0);
+    }catch(e){console.error(e);$("#eMsg").innerHTML=msg("複製失敗。","err")}
+  };
+  $("#eSave").onclick=async()=>{
+    const periods=+$("#ePeriods").value;
+    const textbook=[...new Set([...checkedValues("textbook"),$("#eTextbookOther").value.trim()].filter(Boolean))].join(", ");
+    const body={domain:$("#eDomain").value.trim()||null,course_category:$("#eCategory").value.trim()||null,
+      weekly_periods:periods||null,design_teachers:$("#eTeachers").value.trim(),textbook,
+      goal:$("#eGoal").value.trim(),score_method:$("#eScore").value.trim(),
+      assessment_indicators:$("#eIndicators").value.trim(),extension:$("#eExtension").value.trim()||null};
+    const coreData=collectCores().filter(c=>Object.values(c).some(v=>v));
+    const weekData=[...document.querySelectorAll("[data-week]")].map(tr=>{
+      const n=+tr.dataset.week;const get=f=>tr.querySelector(`[data-f="${f}"]`).value.trim();
+      const merge=(text,checks)=>[...new Set([...text.split(/[\n,，、]/).map(s=>s.trim()).filter(Boolean),...checks])].join(", ");
+      return {course_plan_id:plan.id,semester:plan.semester,grade:plan.grade,subject:plan.subject,week_no:n,
+        date_range:get("date_range")||null,unit_name:get("unit_name")||null,teaching_focus:get("teaching_focus")||null,
+        learning_focus:get("learning_focus")||null,assessment:merge(get("assessment"),checkedValues("assess_"+n))||null,
+        issue_integration:merge(get("issue_integration"),checkedValues("issue_"+n))||null,
+        vision:[...checkedValues("vision_"+n),get("vision_other")].filter(Boolean).join(", ")||null,periods:periods||null};
+    });
+    const errs=[];
+    if(!(periods>=1&&periods<=10))errs.push("每週節次須為 1–10");
+    if(!body.design_teachers)errs.push("設計教師必填");
+    if(!textbook)errs.push("教材來源至少一項");
+    if(!body.goal||!body.score_method||!body.assessment_indicators)errs.push("課程目標、成績計算、評量指標必填");
+    if(!coreData.length)errs.push("課程內涵至少一列");
+    const badWeeks=weekData.filter(w=>!w.unit_name||!w.teaching_focus||!w.assessment).map(w=>w.week_no);
+    if(badWeeks.length)errs.push(`第 ${badWeeks.join("、")} 週單元/教學重點/評量未填完整`);
+    if(errs.length){$("#eMsg").innerHTML=msg("請先補齊："+errs.join("；"),"err");window.scrollTo(0,0);return}
+    $("#eSave").disabled=true;
+    try{
+      await api(`/rest/v1/course_plans?id=eq.${plan.id}`,{method:"PATCH",body});
+      await api("/rest/v1/course_weeks?on_conflict=course_plan_id,week_no",{method:"POST",headers:{Prefer:"resolution=merge-duplicates"},body:weekData});
+      await api(`/rest/v1/course_cores?course_plan_id=eq.${plan.id}`,{method:"DELETE"});
+      if(coreData.length)await api("/rest/v1/course_cores",{method:"POST",body:coreData.map(c=>Object.assign({course_plan_id:plan.id,semester:plan.semester,domain:body.domain,grade:plan.grade},c))});
+      viewPlanDetail(plan.id);
+    }catch(e){console.error(e);$("#eMsg").innerHTML=msg("儲存失敗，請確認登入狀態與學期未封存後再試。","err");$("#eSave").disabled=false}
+  };
+}
+// ---------- 教學進度總表 ----------
+let progressSemester="", progressGrade="一年級";
+async function viewProgress(){
+  if(!progressSemester)progressSemester=currentSemester();
+  busy();
+  try{
+    const plans=await fetchAll("course_plans",{select:"id,grade,subject,domain,weekly_periods,design_teachers",semester:`eq.${progressSemester}`,order:"grade,sort_order,subject"});
+    const matrix=GRADES.map(g=>`<tr><th style="width:90px">${g}</th><td>${plans.filter(p=>p.grade===g).map(p=>`<a class="tag" href="#" data-plan="${p.id}">${esc(p.subject)}</a>`).join("")||'<span class="mut">（無）</span>'}</td></tr>`).join("");
+    app.innerHTML=`<div class="card"><h2>教學進度總表</h2>
+    <div class="row"><div><label>學期</label><select id="pSemester">${semesterOptions(progressSemester)}</select></div>
+    <div><label>整年級檢視</label><select id="pGrade">${gradeOptions(progressGrade)}</select></div>
+    <button class="btn" id="pGradeGo">看整年級進度</button>
+    <button class="btn ghost" id="pWord">匯出整年級 Word</button></div>
+    <h3>${esc(semLabel(progressSemester))} 年級 × 科目</h3>
+    <div class="scroll"><table>${matrix}</table></div><div id="gradeView"></div></div>`;
+    $("#pSemester").onchange=()=>{progressSemester=$("#pSemester").value;viewProgress()};
+    document.querySelectorAll("[data-plan]").forEach(el=>el.onclick=e=>{e.preventDefault();viewPlanDetail(el.dataset.plan)});
+    const gradeHtml=async()=>{
+      progressGrade=$("#pGrade").value;
+      const gp=plans.filter(p=>p.grade===progressGrade);
+      const weeks=await fetchAll("course_weeks",{select:"course_plan_id,week_no,date_range,unit_name",semester:`eq.${progressSemester}`,grade:`eq.${progressGrade}`,order:"week_no"});
+      const byPlan={};weeks.forEach(w=>{(byPlan[w.course_plan_id]=byPlan[w.course_plan_id]||{})[w.week_no]=w});
+      let h=`<h3>${esc(progressGrade)}各科週次單元一覽</h3><div class="scroll"><table><tr><th>週次</th>${gp.map(p=>`<th>${esc(p.subject)}</th>`).join("")}</tr>`;
+      for(let i=1;i<=21;i++){h+=`<tr><td>${i}</td>${gp.map(p=>{const w=(byPlan[p.id]||{})[i];return `<td class="pre">${w?nl(w.unit_name||""):""}</td>`}).join("")}</tr>`}
+      return h+"</table></div>";
+    };
+    $("#pGradeGo").onclick=async()=>{try{$("#gradeView").innerHTML=await gradeHtml()}catch(e){console.error(e);$("#gradeView").innerHTML=msg("讀取失敗。","err")}};
+    $("#pWord").onclick=async()=>{try{downloadWord(`${progressSemester}${$("#pGrade").value}教學進度表.doc`,`<h1>${esc(semLabel(progressSemester))} ${esc($("#pGrade").value)}教學進度表</h1>`+await gradeHtml())}catch(e){console.error(e);alert("匯出失敗")}};
+  }catch(e){fail(e,"progress")}
+}
+
+// ---------- 議題與願景統計 ----------
+let statsFilter={semester:"",type:"issue",category:""};
+function matchCategory(text,name){
+  if(!text)return false;
+  const short=name.replace(/教育$/,"");
+  return text.includes(name)||(short.length>=2&&text.includes(short));
+}
+async function viewStats(){
+  if(!statsFilter.semester)statsFilter.semester=currentSemester();
+  busy();
+  try{
+    const weeks=await fetchAll("course_weeks",{select:"grade,subject,week_no,periods,unit_name,issue_integration,vision",semester:`eq.${statsFilter.semester}`,order:"grade,subject,week_no"});
+    const cats=statsFilter.type==="issue"?[...dictNames("issue"),...dictNames("legacy_issue")]:[...new Set([...VISION_NEW,...dictNames("vision")])];
+    if(!cats.includes(statsFilter.category))statsFilter.category=cats[0]||"";
+    const field=statsFilter.type==="issue"?"issue_integration":"vision";
+    const summary=cats.map(c=>({name:c,count:weeks.filter(w=>matchCategory(w[field],c)).length}));
+    const rows=weeks.filter(w=>matchCategory(w[field],statsFilter.category));
+    app.innerHTML=`<div class="card"><h2>${statsFilter.type==="issue"?"重大議題融入統計":"學校願景對應統計"}</h2>
+    <div class="row">
+      <div><label>學期</label><select id="sSemester">${semesterOptions(statsFilter.semester)}</select></div>
+      <div><label>統計類型</label><select id="sType"><option value="issue" ${statsFilter.type==="issue"?"selected":""}>重大議題</option><option value="vision" ${statsFilter.type==="vision"?"selected":""}>學校願景</option></select></div>
+      <div><label>類別</label><select id="sCategory">${cats.map(c=>`<option ${c===statsFilter.category?"selected":""}>${esc(c)}</option>`).join("")}</select></div>
+      <button class="btn ghost" id="sCSV">匯出 Excel(CSV)</button>
+      <button class="btn ghost" id="sWord">匯出 Word</button>
+    </div>
+    <h3>各類別彙總（週次筆數）</h3>
+    <p>${summary.map(s=>`<span class="tag ${s.name===statsFilter.category?"":"gray"}">${esc(s.name)}：${s.count}</span>`).join("")}</p>
+    ${statsFilter.type==="vision"?`<p class="mut">舊資料願景為舊版 3 類（有品生活/紮根文化/國際視野），與現行 4 類分開呈現。</p>`:""}
+    <h3>${esc(statsFilter.category)} 明細（${rows.length} 筆）</h3>
+    <div class="scroll"><table id="statsTable"><tr><th>年級</th><th>科目</th><th>單元名稱</th><th>週次</th><th>節數</th><th>${statsFilter.type==="issue"?"議題融入":"學校願景"}</th></tr>
+    ${rows.map(w=>`<tr><td>${esc(w.grade||"")}</td><td>${esc(w.subject||"")}</td><td class="pre">${nl(w.unit_name||"")}</td><td>${w.week_no}</td><td>${esc(w.periods==null?"":w.periods)}</td><td class="pre">${nl(w[field]||"")}</td></tr>`).join("")||`<tr><td colspan="6">本學期無此類別資料</td></tr>`}
+    </table></div></div>`;
+    $("#sSemester").onchange=()=>{statsFilter.semester=$("#sSemester").value;viewStats()};
+    $("#sType").onchange=()=>{statsFilter.type=$("#sType").value;statsFilter.category="";viewStats()};
+    $("#sCategory").onchange=()=>{statsFilter.category=$("#sCategory").value;viewStats()};
+    $("#sCSV").onclick=()=>downloadCSV(`${statsFilter.semester}${statsFilter.category}統計.csv`,
+      [["年級","科目","單元名稱","週次","節數",statsFilter.type==="issue"?"議題融入":"學校願景"],
+       ...rows.map(w=>[w.grade,w.subject,w.unit_name,w.week_no,w.periods,w[field]])]);
+    $("#sWord").onclick=()=>downloadWord(`${statsFilter.semester}${statsFilter.category}統計.doc`,
+      `<h1>${esc(semLabel(statsFilter.semester))} ${esc(statsFilter.category)}統計</h1>`+$("#statsTable").outerHTML);
+  }catch(e){fail(e,"stats")}
+}
+// ---------- 校訂課程附件（Google Drive 連結） ----------
+let attFilter={semester:"",category:"",keyword:"",status:""};
+const ATT_CATEGORIES=["校訂課程","教師教學計畫","行政處室計畫","魔數解碼","萬福好時光","異同看世界","國際文化","智慧探索","深耕閱讀","品德教育課程","性平教育課程","交通安全","學年主題課程","萬福MAKER","其他"];
+function validDriveUrl(u){return /^https:\/\/(drive|docs)\.google\.com\//.test(u||"")}
+async function viewAttachments(){
+  busy();
+  try{
+    const params={select:"*",order:"semester.desc,category,title"};
+    if(attFilter.semester)params.semester=`eq.${attFilter.semester}`;
+    if(attFilter.category)params.category=`eq.${attFilter.category}`;
+    if(attFilter.status)params.link_status=`eq.${attFilter.status}`;
+    let rows=await fetchAll("attachments",params);
+    if(attFilter.keyword)rows=rows.filter(r=>[r.title,r.uploaded_by,r.subject,r.grade].join(" ").includes(attFilter.keyword));
+    const cats=[...new Set([...ATT_CATEGORIES,...rows.map(r=>r.category).filter(Boolean)])];
+    app.innerHTML=`<div class="card"><h2>校訂課程附件專區</h2>
+    <p class="mut">附件檔案存放於 Google Drive，點標題開啟。顯示「連結待補」者為舊站索引，實體檔補上連結後即可開啟。</p>
+    <div class="row">
+      <div><label>年度學期</label><select id="aSemester">${semesterOptions(attFilter.semester,true)}</select></div>
+      <div><label>分類</label><select id="aCategory"><option value="">全部分類</option>${cats.map(c=>`<option ${c===attFilter.category?"selected":""}>${esc(c)}</option>`).join("")}</select></div>
+      <div><label>連結狀態</label><select id="aStatus"><option value="">全部</option><option value="linked" ${attFilter.status==="linked"?"selected":""}>已補連結</option><option value="pending" ${attFilter.status==="pending"?"selected":""}>待補連結</option><option value="missing" ${attFilter.status==="missing"?"selected":""}>實體檔遺失</option></select></div>
+      <div style="flex:1;min-width:160px"><label>關鍵字</label><input id="aKeyword" type="text" value="${esc(attFilter.keyword)}" style="width:100%"></div>
+      <button class="btn" id="aGo">查詢</button>
+      ${isTeacher()?`<button class="btn ghost" id="aNew">登錄附件連結</button>`:""}
+    </div>
+    <p class="mut">共 ${rows.length} 筆</p><div id="aMsg"></div>
+    <div class="scroll"><table><tr><th>年度學期</th><th>分類</th><th>標題</th><th>年級/科目</th><th>上傳者</th><th>狀態</th><th></th></tr>
+    ${rows.slice(0,500).map(r=>`<tr><td>${esc(r.semester)}</td><td>${esc(r.category||"")}</td>
+      <td>${r.drive_url&&validDriveUrl(r.drive_url)?`<a href="${esc(r.drive_url)}" target="_blank" rel="noopener">${esc(r.title)}</a>`:esc(r.title)}${r.note?`<div class="mut">${esc(r.note)}</div>`:""}</td>
+      <td>${esc([r.grade,r.subject].filter(Boolean).join(" / "))}</td><td>${esc(r.uploaded_by||"")}</td>
+      <td>${r.link_status==="linked"?'<span class="tag">已補連結</span>':r.link_status==="missing"?'<span class="tag warn">實體檔遺失</span>':'<span class="tag warn">連結待補</span>'}</td>
+      <td>${(isAdmin()||(session&&r.uploaded_by_id===session.user.id))?`<button class="btn small ghost" data-att-edit="${r.id}">編輯</button> <button class="btn small danger" data-att-del="${r.id}">刪除</button>`:""}</td></tr>`).join("")||`<tr><td colspan="7">查無資料</td></tr>`}
+    </table></div>${rows.length>500?`<p class="mut">僅顯示前 500 筆，請縮小查詢範圍。</p>`:""}</div>
+    <div id="attForm"></div>`;
+    const go=()=>{attFilter={semester:$("#aSemester").value,category:$("#aCategory").value,status:$("#aStatus").value,keyword:$("#aKeyword").value.trim()};viewAttachments()};
+    $("#aGo").onclick=go;
+    const bn=$("#aNew");if(bn)bn.onclick=()=>attachmentForm(null);
+    document.querySelectorAll("[data-att-edit]").forEach(b=>b.onclick=()=>attachmentForm(rows.find(r=>r.id===b.dataset.attEdit)));
+    document.querySelectorAll("[data-att-del]").forEach(b=>b.onclick=async()=>{
+      if(!confirm("確定刪除此附件登錄？"))return;
+      try{await api(`/rest/v1/attachments?id=eq.${b.dataset.attDel}`,{method:"DELETE"});viewAttachments()}
+      catch(e){console.error(e);$("#aMsg").innerHTML=msg("刪除失敗。","err")}});
+  }catch(e){fail(e,"attachments")}
+}
+function attachmentForm(r){
+  const isNew=!r;r=r||{semester:currentSemester(),category:"校訂課程",link_status:"linked"};
+  $("#attForm").innerHTML=`<div class="card"><h3>${isNew?"登錄附件連結":"編輯附件連結"}</h3><div id="afMsg"></div>
+  ${msg("請先把檔案上傳到 Google Drive，分享權限設為「知道連結的人可檢視」，再貼上分享連結。")}
+  <div class="grid2">
+    <div><label>標題/檔名 *</label><input id="afTitle" type="text" value="${esc(r.title||"")}" style="width:100%"></div>
+    <div><label>Google Drive 連結 *</label><input id="afUrl" type="text" value="${esc(r.drive_url||"")}" placeholder="https://drive.google.com/file/d/..." style="width:100%"></div>
+    <div><label>年度學期 *</label><select id="afSemester">${semesterOptions(r.semester)}</select></div>
+    <div><label>分類 *</label><select id="afCategory">${ATT_CATEGORIES.map(c=>`<option ${c===r.category?"selected":""}>${esc(c)}</option>`).join("")}</select></div>
+    <div><label>年級</label><select id="afGrade">${gradeOptions(r.grade||"",true)}</select></div>
+    <div><label>科目/課程名稱</label><input id="afSubject" type="text" value="${esc(r.subject||"")}" placeholder="如：萬福尋寶趣" style="width:100%"></div>
+    <div><label>上傳者</label><input id="afBy" type="text" value="${esc(r.uploaded_by||(profile?(profile.teacher_name||profile.display_name||""):""))}" style="width:100%"></div>
+    <div><label>連結狀態</label><select id="afStatus"><option value="linked" ${r.link_status==="linked"?"selected":""}>已補連結</option><option value="pending" ${r.link_status==="pending"?"selected":""}>待補連結</option><option value="missing" ${r.link_status==="missing"?"selected":""}>實體檔遺失</option></select></div>
+  </div>
+  <label style="margin-top:8px">備註</label><textarea id="afNote">${esc(r.note||"")}</textarea>
+  <p><button class="btn" id="afSave">儲存</button>
+  <button class="btn ghost" id="afTest">測試連結（另開分頁）</button>
+  <button class="btn ghost" id="afCancel">取消</button></p></div>`;
+  $("#attForm").scrollIntoView({behavior:"smooth"});
+  $("#afTest").onclick=()=>{const u=$("#afUrl").value.trim();if(validDriveUrl(u))window.open(u,"_blank");else $("#afMsg").innerHTML=msg("連結格式不正確，須為 drive.google.com 或 docs.google.com 連結。","err")};
+  $("#afCancel").onclick=()=>{$("#attForm").innerHTML=""};
+  $("#afSave").onclick=async()=>{
+    const body={title:$("#afTitle").value.trim(),drive_url:$("#afUrl").value.trim()||null,semester:$("#afSemester").value,
+      category:$("#afCategory").value,grade:$("#afGrade").value||null,subject:$("#afSubject").value.trim()||null,
+      uploaded_by:$("#afBy").value.trim()||null,note:$("#afNote").value.trim()||null,link_status:$("#afStatus").value};
+    if(!body.title||!body.semester||!body.category){$("#afMsg").innerHTML=msg("標題、年度學期、分類必填。","err");return}
+    if(body.link_status==="linked"&&!validDriveUrl(body.drive_url)){$("#afMsg").innerHTML=msg("Google Drive 連結必填且格式須為 drive.google.com 或 docs.google.com。","err");return}
+    if(body.drive_url&&!validDriveUrl(body.drive_url)){$("#afMsg").innerHTML=msg("連結格式不正確。","err");return}
+    try{
+      if(isNew){body.uploaded_by_id=session.user.id;await api("/rest/v1/attachments",{method:"POST",body})}
+      else await api(`/rest/v1/attachments?id=eq.${r.id}`,{method:"PATCH",body});
+      viewAttachments();
+    }catch(e){console.error(e);$("#afMsg").innerHTML=msg("儲存失敗，請確認登入狀態。","err")}
+  };
+}
+
+// ---------- 彈性課程（唯讀） ----------
+async function viewFlexible(){
+  busy();
+  try{
+    const rows=await fetchAll("flexible_plans",{select:"*",order:"semester.desc"});
+    app.innerHTML=`<div class="card"><h2>彈性課程計畫（舊資料唯讀保存）</h2>
+    <p class="mut">共 ${rows.length} 筆（1081 起）。</p>
+    <div class="scroll"><table><tr><th>學期</th><th>課程名稱</th><th>年級</th><th>領域</th><th>教師</th><th></th></tr>
+    ${rows.map((r,i)=>`<tr><td>${esc(r.semester||"")}</td><td>${esc(r.subject_a||r.subject_b||"")}</td><td>${esc(r.grade||"")}</td><td>${esc(r.domain||"")}</td><td>${esc(r.teacher_name||r.teachers||"")}</td>
+    <td><button class="btn small ghost" data-flex="${i}">原始資料</button></td></tr>`).join("")||`<tr><td colspan="6">無資料</td></tr>`}
+    </table></div><div id="flexDetail"></div></div>`;
+    document.querySelectorAll("[data-flex]").forEach(b=>b.onclick=()=>{
+      const r=rows[+b.dataset.flex];const raw=r.legacy_raw||{};
+      const items=Object.keys(raw).filter(k=>raw[k]!=null&&String(raw[k]).trim()!=="").map(k=>`<tr><th style="width:140px">${esc(k)}</th><td class="pre">${nl(raw[k])}</td></tr>`).join("");
+      $("#flexDetail").innerHTML=`<h3>${esc(r.subject_a||"彈性課程")} 原始欄位</h3><div class="scroll"><table>${items||'<tr><td>（無內容）</td></tr>'}</table></div>`;
+      $("#flexDetail").scrollIntoView({behavior:"smooth"});
+    });
+  }catch(e){fail(e,"flexible")}
+}
+// ---------- 證書與研習 ----------
+let certKeyword="";
+async function viewCertificates(){
+  if(!session){needLogin("證書與研習");return}
+  busy();
+  try{
+    let rows=await fetchAll("certificates",{select:"*",order:"teacher_name"});
+    if(certKeyword)rows=rows.filter(r=>r.teacher_name.includes(certKeyword));
+    const eduName=c=>({1:"博士",2:"碩士",3:"學士",4:"其他"}[c]||"");
+    const countItems=(obj,items)=>items.filter(([k])=>obj&&obj[k]).length;
+    app.innerHTML=`<div class="card"><h2>證書與研習</h2>
+    <p class="mut">${isAdmin()?"管理員可看全部教師並編輯。":"您只能看到與編輯自己的資料。"}</p>
+    <div class="row">
+      ${isAdmin()?`<div><label>搜尋教師姓名</label><input id="cKeyword" type="text" value="${esc(certKeyword)}"></div><button class="btn" id="cGo">查詢</button>
+      <button class="btn ghost" id="cNew">新增教師列</button>
+      <button class="btn ghost" id="cCSV">匯出總覽 CSV</button>`:""}
+    </div><div id="cMsg"></div>
+    <div class="scroll"><table><tr><th>教師姓名</th><th>學歷</th><th>畢業學校/科系</th><th>證書勾選</th><th>研習勾選</th><th>最後更新</th><th></th></tr>
+    ${rows.map(r=>`<tr><td>${esc(r.teacher_name)}</td><td>${esc(eduName(r.education_code))}</td>
+      <td class="pre">${nl([r.graduation_school,r.department].filter(Boolean).join(" ")||r.education_background||"")}</td>
+      <td>${countItems(r.cert_items,CERT_ITEMS)} 項</td><td>${countItems(r.training_items,TRAINING_ITEMS)} 項</td>
+      <td>${esc((r.updated_at||"").slice(0,10))}</td>
+      <td><button class="btn small" data-cert="${r.id}">檢視/編輯</button>
+      ${isAdmin()?`<button class="btn small danger" data-cert-del="${r.id}">刪除</button>`:""}</td></tr>`).join("")||`<tr><td colspan="7">尚無資料${isAdmin()?"":"（您的帳號尚未綁定證書資料，請聯絡管理員）"}</td></tr>`}
+    </table></div></div><div id="certForm"></div>`;
+    const cg=$("#cGo");if(cg)cg.onclick=()=>{certKeyword=$("#cKeyword").value.trim();viewCertificates()};
+    const cn=$("#cNew");if(cn)cn.onclick=async()=>{
+      const name=prompt("新教師姓名：");if(!name)return;
+      try{await api("/rest/v1/certificates",{method:"POST",body:{teacher_name:name.trim()}});viewCertificates()}
+      catch(e){console.error(e);$("#cMsg").innerHTML=msg("新增失敗（姓名可能已存在）。","err")}};
+    const cc=$("#cCSV");if(cc)cc.onclick=()=>downloadCSV("證書研習總覽.csv",
+      [["教師姓名","學歷","學歷專業領域","科系","畢業學校","教育背景(舊)","已勾選證書","已勾選研習","其他證書","其他研習"],
+       ...rows.map(r=>[r.teacher_name,eduName(r.education_code),r.education_field_code,r.department,r.graduation_school,r.education_background,
+         CERT_ITEMS.filter(([k])=>r.cert_items&&r.cert_items[k]).map(([,n])=>n).join("、"),
+         TRAINING_ITEMS.filter(([k])=>r.training_items&&r.training_items[k]).map(([,n])=>n).join("、"),
+         r.other_cert_text,r.other_training_text])]);
+    document.querySelectorAll("[data-cert]").forEach(b=>b.onclick=()=>certForm(rows.find(r=>r.id===b.dataset.cert)));
+    document.querySelectorAll("[data-cert-del]").forEach(b=>b.onclick=async()=>{
+      if(!confirm("確定刪除此教師證書研習列？"))return;
+      try{await api(`/rest/v1/certificates?id=eq.${b.dataset.certDel}`,{method:"DELETE"});viewCertificates()}
+      catch(e){console.error(e);$("#cMsg").innerHTML=msg("刪除失敗。","err")}});
+  }catch(e){fail(e,"certificates")}
+}
+function certForm(r){
+  const ci=r.cert_items||{}, ti=r.training_items||{}, ny=r.native_language_years||{}, dt=r.cert_detail_texts||{};
+  const radio=(name,options,val)=>`<div class="checks">${options.map(([v,n])=>`<label><input type="radio" name="${name}" value="${v}" ${+val===v?"checked":""}>${n}</label>`).join("")}</div>`;
+  const checks=(prefix,items,obj)=>`<div class="checks">${items.map(([k,n])=>`<label><input type="checkbox" data-check="${prefix}" value="${k}" ${obj[k]?"checked":""}>${esc(n)}</label>`).join("")}</div>`;
+  $("#certForm").innerHTML=`<div class="card"><h3>${esc(r.teacher_name)} — 證書與研習</h3><div id="cfMsg"></div>
+  ${r.education_background?msg("舊資料教育背景（請拆分補填至下方學歷/科系/畢業學校）："+esc(r.education_background)):""}
+  <h3>一、基本資料</h3>
+  <label>學歷 *</label>${radio("edu",[[1,"博士"],[2,"碩士"],[3,"學士"],[4,"其他"]],r.education_code)}
+  <input id="cfEduOther" type="text" placeholder="學歷其他文字" value="${esc(r.education_other_text||"")}" style="width:100%;margin:6px 0">
+  <label>學歷專業領域 *</label>${radio("field",[[1,"教育"],[2,"人文"],[3,"理工"],[4,"其他"],[5,"其他"]],r.education_field_code)}
+  <input id="cfFieldOther" type="text" placeholder="專業領域其他文字" value="${esc(r.education_field_other_text||"")}" style="width:100%;margin:6px 0">
+  <div class="grid2">
+    <div><label>科系</label><input id="cfDept" type="text" value="${esc(r.department||"")}" style="width:100%"></div>
+    <div><label>畢業學校</label><input id="cfSchool" type="text" value="${esc(r.graduation_school||"")}" style="width:100%"></div>
+  </div>
+  <h3>二、專長認證與證書（23 項）</h3>${checks("cert",CERT_ITEMS,ci)}
+  <div class="grid2" style="margin-top:10px">
+    ${NATIVE_YEARS.map(([k,n])=>`<div><label>本土語中高級認證-${n} 年份</label><input data-native-year="${k}" type="text" value="${esc(ny[k]||"")}" placeholder="如：112年度" style="width:100%"></div>`).join("")}
+  </div>
+  <div class="grid2" style="margin-top:10px">
+    ${CERT_DETAILS.map(([k,n])=>`<div><label>${n}</label><input data-cert-detail="${k}" type="text" value="${esc(dt[k]||"")}" style="width:100%"></div>`).join("")}
+  </div>
+  <label style="margin-top:10px">其他認證或證書文字（勾選「其他」時必填）</label>
+  <textarea id="cfOtherCert">${esc(r.other_cert_text||"")}</textarea>
+  <h3>三、研習認證（13 項）</h3>${checks("training",TRAINING_ITEMS,ti)}
+  <label style="margin-top:10px">其他研習文字（勾選「其他研習」時必填）</label>
+  <textarea id="cfOtherTraining">${esc(r.other_training_text||"")}</textarea>
+  <p><button class="btn" id="cfSave">儲存</button> <button class="btn ghost" id="cfCancel">取消</button>
+  <span class="mut">最後更新：${esc((r.updated_at||"").slice(0,19).replace("T"," "))}</span></p></div>`;
+  $("#certForm").scrollIntoView({behavior:"smooth"});
+  $("#cfCancel").onclick=()=>{$("#certForm").innerHTML=""};
+  $("#cfSave").onclick=async()=>{
+    const edu=document.querySelector('input[name="edu"]:checked');
+    const field=document.querySelector('input[name="field"]:checked');
+    const certSel=new Set(checkedValues("cert")), trainSel=new Set(checkedValues("training"));
+    const body={
+      education_code:edu?+edu.value:null,education_other_text:$("#cfEduOther").value.trim()||null,
+      education_field_code:field?+field.value:null,education_field_other_text:$("#cfFieldOther").value.trim()||null,
+      department:$("#cfDept").value.trim()||null,graduation_school:$("#cfSchool").value.trim()||null,
+      cert_items:Object.fromEntries(CERT_ITEMS.map(([k])=>[k,certSel.has(k)])),
+      training_items:Object.fromEntries(TRAINING_ITEMS.map(([k])=>[k,trainSel.has(k)])),
+      native_language_years:Object.fromEntries(NATIVE_YEARS.map(([k])=>[k,document.querySelector(`[data-native-year="${k}"]`).value.trim()])),
+      cert_detail_texts:Object.fromEntries(CERT_DETAILS.map(([k])=>[k,document.querySelector(`[data-cert-detail="${k}"]`).value.trim()])),
+      other_cert_text:$("#cfOtherCert").value.trim()||null,other_training_text:$("#cfOtherTraining").value.trim()||null};
+    const errs=[];
+    if(!body.education_code)errs.push("學歷必填");
+    if(body.education_code===4&&!body.education_other_text)errs.push("學歷選其他須填文字");
+    if(!body.education_field_code)errs.push("學歷專業領域必填");
+    if((body.education_field_code===4||body.education_field_code===5)&&!body.education_field_other_text)errs.push("專業領域選其他須填文字");
+    if(certSel.has("other_cert")&&!body.other_cert_text)errs.push("其他證書須填文字");
+    if(trainSel.has("other_training")&&!body.other_training_text)errs.push("其他研習須填文字");
+    if(errs.length){$("#cfMsg").innerHTML=msg(errs.join("；"),"err");return}
+    try{await api(`/rest/v1/certificates?id=eq.${r.id}`,{method:"PATCH",body});viewCertificates()}
+    catch(e){console.error(e);$("#cfMsg").innerHTML=msg("儲存失敗。","err")}
+  };
+}
+// ---------- 教師課程評鑑 ----------
+let evalSemester="", evalMineOnly=false;
+async function viewEvaluations(){
+  if(!session){needLogin("教師課程評鑑");return}
+  if(!evalSemester)evalSemester=currentSemester();
+  busy();
+  try{
+    let rows=await fetchAll("evaluations",{select:"*",semester:`eq.${evalSemester}`,order:"teacher_name,created_at"});
+    if(evalMineOnly)rows=rows.filter(r=>r.profile_id===session.user.id);
+    app.innerHTML=`<div class="card"><h2>教師課程評鑑</h2>
+    <div class="row">
+      <div><label>學期</label><select id="evSemester">${semesterOptions(evalSemester)}</select></div>
+      <label style="align-self:center"><input type="checkbox" id="evMine" ${evalMineOnly?"checked":""}> 只看我的</label>
+      ${isTeacher()?`<button class="btn" id="evNew">新增本學期評鑑</button>`:""}
+      ${isAdmin()?`<button class="btn ghost" id="evCSV">匯出本學期 CSV</button>`:""}
+    </div>
+    <p class="mut">共 ${rows.length} 筆。新填報每學期一筆；舊資料為依科目多筆，他人紀錄唯讀。</p><div id="evMsg"></div>
+    <div class="scroll"><table><tr><th>填表教師</th><th>授課年級</th><th>教學領域</th><th>教科書版本</th><th>填寫時間</th><th></th></tr>
+    ${rows.map(r=>`<tr><td>${esc(r.teacher_name)}</td><td>${esc((r.grades||[]).join("、"))}</td>
+      <td>${esc((r.domains||[]).join("、"))}</td><td>${esc((r.textbooks||[]).join("、"))}</td>
+      <td>${esc((r.filled_at||r.created_at||"").slice(0,10))}</td>
+      <td><button class="btn small ghost" data-ev-view="${r.id}">檢視</button>
+      ${(isAdmin()||r.profile_id===session.user.id)?`<button class="btn small" data-ev-edit="${r.id}">編輯</button> <button class="btn small danger" data-ev-del="${r.id}">刪除</button>`:""}</td></tr>`).join("")||`<tr><td colspan="6">本學期尚無評鑑資料</td></tr>`}
+    </table></div></div><div id="evalDetail"></div>`;
+    $("#evSemester").onchange=()=>{evalSemester=$("#evSemester").value;viewEvaluations()};
+    $("#evMine").onchange=()=>{evalMineOnly=$("#evMine").checked;viewEvaluations()};
+    const en=$("#evNew");if(en)en.onclick=()=>evalForm(null);
+    const ec=$("#evCSV");if(ec)ec.onclick=()=>downloadCSV(`${evalSemester}課程評鑑.csv`,
+      [["學期","教師","授課年級","教學領域","教科書版本",...QA_PLAN,...QA_TEACH,"質化說明1","質化說明2","省思1","省思2"],
+       ...rows.map(r=>[r.semester,r.teacher_name,(r.grades||[]).join("、"),(r.domains||[]).join("、"),(r.textbooks||[]).join("、"),
+         r.qa1,r.qa2,r.qa3,r.qa4,r.qa5,r.qa6,r.qa7,r.qa8,r.qa9,r.qa10,r.qualitative_1,r.qualitative_2,r.reflection_1,r.reflection_2])]);
+    document.querySelectorAll("[data-ev-view]").forEach(b=>b.onclick=()=>evalDetail(rows.find(r=>r.id===b.dataset.evView)));
+    document.querySelectorAll("[data-ev-edit]").forEach(b=>b.onclick=()=>evalForm(rows.find(r=>r.id===b.dataset.evEdit)));
+    document.querySelectorAll("[data-ev-del]").forEach(b=>b.onclick=async()=>{
+      if(!confirm("確定刪除此評鑑紀錄？"))return;
+      try{await api(`/rest/v1/evaluations?id=eq.${b.dataset.evDel}`,{method:"DELETE"});viewEvaluations()}
+      catch(e){console.error(e);$("#evMsg").innerHTML=msg("刪除失敗。","err")}});
+  }catch(e){fail(e,"evaluations")}
+}
+function evalDetail(r){
+  const qa=(labels,start)=>labels.map((n,i)=>`<tr><th style="width:220px">${esc(n)}</th><td>${esc(r["qa"+(start+i)]||"")}</td></tr>`).join("");
+  $("#evalDetail").innerHTML=`<div class="card"><h3>${esc(semLabel(r.semester))} 課程實施評鑑表 — ${esc(r.teacher_name)}</h3>
+  <div class="scroll"><table>
+  <tr><th style="width:220px">授課年級</th><td>${esc((r.grades||[]).join("、"))}</td></tr>
+  <tr><th>教學領域</th><td>${esc((r.domains||[]).join("、"))}</td></tr>
+  <tr><th>教科書版本</th><td>${esc((r.textbooks||[]).join("、"))}</td></tr>
+  <tr><th colspan="2">課程規劃</th></tr>${qa(QA_PLAN,1)}
+  <tr><th>質化說明（課程規劃）</th><td class="pre">${nl(r.qualitative_1||"")}</td></tr>
+  <tr><th colspan="2">教學實施</th></tr>${qa(QA_TEACH,6)}
+  <tr><th>質化說明（教學實施）</th><td class="pre">${nl(r.qualitative_2||"")}</td></tr>
+  <tr><th>省思建議：對課程教學之精進策略</th><td class="pre">${nl(r.reflection_1||"")}</td></tr>
+  <tr><th>省思建議：對學生學習之精進策略</th><td class="pre">${nl(r.reflection_2||"")}</td></tr>
+  </table></div></div>`;
+  $("#evalDetail").scrollIntoView({behavior:"smooth"});
+}
+function evalForm(r){
+  const isNew=!r;
+  r=r||{semester:currentSemester(),teacher_name:profile?(profile.teacher_name||profile.display_name||""):"",grades:[],domains:[],textbooks:[]};
+  const qaGroup=(labels,start)=>labels.map((n,i)=>`<div class="row" style="align-items:center;margin:6px 0">
+    <div style="flex:1;min-width:200px">${esc(n)}</div>
+    <div class="checks">${["優良","尚可","待修正"].map(v=>`<label><input type="radio" name="qa${start+i}" value="${v}" ${r["qa"+(start+i)]===v?"checked":""}>${v}</label>`).join("")}</div></div>`).join("");
+  $("#evalDetail").innerHTML=`<div class="card"><h3>${isNew?"新增":"編輯"}課程評鑑</h3><div id="efMsg"></div>
+  <div class="grid2">
+    <div><label>學期</label><select id="efSemester" ${isNew?"":"disabled"}>${semesterOptions(r.semester)}</select></div>
+    <div><label>填表教師</label><input id="efTeacher" type="text" value="${esc(r.teacher_name||"")}" ${isAdmin()?"":"readonly"} style="width:100%"></div>
+  </div>
+  <label style="margin-top:10px">授課年級 *（至少一）</label>${checkGroup("evGrades",GRADES,r.grades||[])}
+  <label style="margin-top:10px">教學領域 *（至少一）</label>${checkGroup("evDomains",EVAL_DOMAINS,r.domains||[])}
+  <label style="margin-top:10px">教科書版本 *（至少一）</label>${checkGroup("evBooks",EVAL_BOOKS,r.textbooks||[])}
+  <h3>課程規劃</h3>${qaGroup(QA_PLAN,1)}
+  <label>質化說明（課程規劃）*</label><textarea id="efQ1" rows="3">${esc(r.qualitative_1||"")}</textarea>
+  <h3>教學實施</h3>${qaGroup(QA_TEACH,6)}
+  <label>質化說明（教學實施）*</label><textarea id="efQ2" rows="3">${esc(r.qualitative_2||"")}</textarea>
+  <h3>省思建議</h3>
+  <label>對課程教學之具體精進策略 *</label><textarea id="efR1" rows="3">${esc(r.reflection_1||"")}</textarea>
+  <label>對學生學習之具體精進策略 *</label><textarea id="efR2" rows="3">${esc(r.reflection_2||"")}</textarea>
+  <p><button class="btn" id="efSave">儲存</button> <button class="btn ghost" id="efCancel">取消</button></p></div>`;
+  $("#evalDetail").scrollIntoView({behavior:"smooth"});
+  $("#efCancel").onclick=()=>{$("#evalDetail").innerHTML=""};
+  $("#efSave").onclick=async()=>{
+    const body={semester:$("#efSemester").value,teacher_name:$("#efTeacher").value.trim(),
+      grades:checkedValues("evGrades"),domains:checkedValues("evDomains"),textbooks:checkedValues("evBooks"),
+      qualitative_1:$("#efQ1").value.trim(),qualitative_2:$("#efQ2").value.trim(),
+      reflection_1:$("#efR1").value.trim(),reflection_2:$("#efR2").value.trim(),filled_at:new Date().toISOString()};
+    for(let i=1;i<=10;i++){const sel=document.querySelector(`input[name="qa${i}"]:checked`);body["qa"+i]=sel?sel.value:null}
+    const errs=[];
+    if(!body.teacher_name)errs.push("填表教師必填");
+    if(!body.grades.length||!body.domains.length||!body.textbooks.length)errs.push("授課年級、教學領域、教科書版本各至少選一項");
+    if([1,2,3,4,5,6,7,8,9,10].some(i=>!body["qa"+i]))errs.push("10 個指標皆須評核");
+    if(!body.qualitative_1||!body.qualitative_2||!body.reflection_1||!body.reflection_2)errs.push("質化說明與省思建議必填");
+    if(errs.length){$("#efMsg").innerHTML=msg(errs.join("；"),"err");return}
+    try{
+      if(isNew){body.profile_id=session.user.id;await api("/rest/v1/evaluations",{method:"POST",body})}
+      else await api(`/rest/v1/evaluations?id=eq.${r.id}`,{method:"PATCH",body});
+      evalSemester=body.semester;viewEvaluations();
+    }catch(e){console.error(e);$("#efMsg").innerHTML=msg(e.status===409?"本學期您已填報過評鑑，請編輯既有紀錄（每學期一筆）。":"儲存失敗。","err")}
+  };
+}
+// ---------- 後台管理（管理員） ----------
+async function viewAdmin(){
+  if(!isAdmin()){app.innerHTML=msg("後台管理僅供管理員使用，請以管理員帳號登入。","err");return}
+  busy();
+  try{
+    const [profiles,pending]=await Promise.all([
+      fetchAll("profiles",{select:"*",order:"display_name"}),
+      fetchAll("attachments",{select:"*",link_status:"eq.pending",order:"semester.desc,title"})]);
+    app.innerHTML=`
+    <div class="card"><h2>後台管理</h2><div id="adMsg"></div>
+    <h3>學期管理</h3>
+    <div class="scroll"><table><tr><th>學期</th><th>目前學期</th><th>封存</th><th>操作</th></tr>
+    ${semesters.map(s=>`<tr><td>${esc(semLabel(s.semester))}</td><td>${s.is_current?"● 目前":""}</td><td>${s.is_archived?"已封存":"未封存"}</td>
+      <td><button class="btn small ghost" data-sem-current="${s.semester}" ${s.is_current?"disabled":""}>設為目前</button>
+      <button class="btn small ghost" data-sem-archive="${s.semester}">${s.is_archived?"解除封存":"封存"}</button></td></tr>`).join("")}
+    </table></div>
+    <div class="row" style="margin-top:10px"><div><label>新增學期（4 碼，如 1161）</label><input id="adNewSem" type="text" maxlength="4" placeholder="1161"></div>
+    <button class="btn" id="adAddSem">新增學期</button></div>
+    <h3>科目維護</h3>
+    <div class="scroll"><table><tr><th>科目名稱</th><th>適用年級</th><th>領域</th><th>預設節次</th><th>操作</th></tr>
+    ${subjects.map(s=>`<tr><td>${esc(s.name)}</td><td>${esc((s.grades||[]).join("、"))}</td><td>${esc(s.domain||"")}</td><td>${esc(s.default_periods==null?"":s.default_periods)}</td>
+      <td><button class="btn small ghost" data-subj-edit="${s.id}">編輯</button> <button class="btn small danger" data-subj-del="${s.id}">刪除</button></td></tr>`).join("")}
+    </table></div>
+    <div class="row" style="margin-top:10px">
+      <div><label>科目名稱</label><input id="adSubjName" type="text"></div>
+      <div><label>領域</label><input id="adSubjDomain" type="text"></div>
+      <div><label>預設節次</label><input id="adSubjPeriods" type="number" min="0" step="0.5" style="width:90px"></div>
+      <button class="btn" id="adAddSubj">新增科目</button></div>
+    <h3>字典維護（議題 / 願景 / 評量方式 / 課程類別）</h3>
+    <div class="row">
+      <div><label>類別</label><select id="adDictCat"><option value="issue">重大議題</option><option value="vision">學校願景</option><option value="assessment">評量方式</option><option value="course_category">課程類別</option><option value="legacy_issue">舊議題</option></select></div>
+      <div><label>名稱</label><input id="adDictName" type="text"></div>
+      <button class="btn" id="adAddDict">新增字典項</button></div>
+    <p>${dictItems.slice().sort((a,b)=>a.category.localeCompare(b.category)||(a.sort_order||0)-(b.sort_order||0)).map(d=>`<span class="tag gray">${esc(d.category)}：${esc(d.name)} <a href="#" data-dict-del="${d.id}" title="刪除">✕</a></span>`).join("")}</p>
+    <h3>帳號角色管理</h3>
+    <p class="mut">新帳號請先在 Supabase 後台 Auth 建立（關閉公開註冊），再於此調整角色與綁定教師姓名。證書/評鑑綁定需 profiles.teacher_name 與資料姓名一致後，由管理員在資料庫更新 profile_id。</p>
+    <div class="scroll"><table><tr><th>顯示名稱</th><th>教師姓名</th><th>角色</th><th>啟用</th><th>操作</th></tr>
+    ${profiles.map(p=>`<tr><td><input data-prof-name="${p.id}" value="${esc(p.display_name||"")}"></td>
+      <td><input data-prof-teacher="${p.id}" value="${esc(p.teacher_name||"")}"></td>
+      <td><select data-prof-role="${p.id}">${["admin","teacher","viewer"].map(r=>`<option ${p.role===r?"selected":""}>${r}</option>`).join("")}</select></td>
+      <td><input type="checkbox" data-prof-active="${p.id}" ${p.is_active?"checked":""}></td>
+      <td><button class="btn small" data-prof-save="${p.id}">儲存</button></td></tr>`).join("")||`<tr><td colspan="5">尚無帳號資料</td></tr>`}
+    </table></div>
+    <h3>附件待補連結（${pending.length} 筆）</h3>
+    <div class="scroll"><table><tr><th>年度學期</th><th>分類</th><th>標題</th><th>Google Drive 連結</th><th>操作</th></tr>
+    ${pending.slice(0,200).map(r=>`<tr><td>${esc(r.semester)}</td><td>${esc(r.category||"")}</td><td>${esc(r.title)}</td>
+      <td><input data-pending-url="${r.id}" type="text" placeholder="https://drive.google.com/file/d/..." style="width:100%;min-width:220px"></td>
+      <td><button class="btn small" data-pending-save="${r.id}">補連結</button>
+      <button class="btn small ghost" data-pending-missing="${r.id}">標記遺失</button></td></tr>`).join("")||`<tr><td colspan="5">無待補連結</td></tr>`}
+    </table></div>${pending.length>200?`<p class="mut">僅顯示前 200 筆。</p>`:""}
+    <h3>匯出與備份</h3>
+    <div class="row">
+      <button class="btn ghost" data-export="course_plans">課程計畫 CSV</button>
+      <button class="btn ghost" data-export="course_weeks">週次規劃 CSV</button>
+      <button class="btn ghost" data-export="attachments">附件清單 CSV</button>
+      <button class="btn ghost" data-export="evaluations">評鑑 CSV</button>
+      <button class="btn ghost" data-export="certificates">證書 CSV</button>
+      <button class="btn" id="adBackup">全庫 JSON 備份</button>
+    </div></div>`;
+    const note=(t,ok)=>{$("#adMsg").innerHTML=msg(t,ok?"ok":"err");window.scrollTo(0,0)};
+    document.querySelectorAll("[data-sem-current]").forEach(b=>b.onclick=async()=>{
+      try{await api("/rest/v1/semesters?is_current=eq.true",{method:"PATCH",body:{is_current:false}});
+        await api(`/rest/v1/semesters?semester=eq.${b.dataset.semCurrent}`,{method:"PATCH",body:{is_current:true}});
+        await loadBase();viewAdmin()}catch(e){console.error(e);note("設定目前學期失敗。")}});
+    document.querySelectorAll("[data-sem-archive]").forEach(b=>b.onclick=async()=>{
+      const s=semesters.find(x=>x.semester===b.dataset.semArchive);
+      if(!confirm(`${s.is_archived?"解除封存":"封存"} ${semLabel(s.semester)}？封存後教師不可編輯該學期計畫。`))return;
+      try{await api(`/rest/v1/semesters?semester=eq.${s.semester}`,{method:"PATCH",body:{is_archived:!s.is_archived}});
+        await loadBase();viewAdmin()}catch(e){console.error(e);note("封存切換失敗。")}});
+    $("#adAddSem").onclick=async()=>{
+      const v=$("#adNewSem").value.trim();
+      if(!/^[0-9]{4}$/.test(v)){note("學期須為 4 碼數字，如 1161。");return}
+      try{await api("/rest/v1/semesters",{method:"POST",body:{semester:v,is_current:false,is_archived:false}});
+        await loadBase();viewAdmin()}catch(e){console.error(e);note("新增學期失敗（可能已存在）。")}};
+    $("#adAddSubj").onclick=async()=>{
+      const name=$("#adSubjName").value.trim();if(!name){note("請填科目名稱。");return}
+      try{await api("/rest/v1/subjects",{method:"POST",body:{name,domain:$("#adSubjDomain").value.trim()||null,default_periods:+$("#adSubjPeriods").value||null,grades:[]}});
+        await loadBase();viewAdmin()}catch(e){console.error(e);note("新增科目失敗。")}};
+    document.querySelectorAll("[data-subj-edit]").forEach(b=>b.onclick=async()=>{
+      const s=subjects.find(x=>x.id===b.dataset.subjEdit);
+      const name=prompt("科目名稱",s.name);if(name==null)return;
+      const domain=prompt("領域",s.domain||"");if(domain==null)return;
+      try{await api(`/rest/v1/subjects?id=eq.${s.id}`,{method:"PATCH",body:{name:name.trim(),domain:domain.trim()||null}});
+        await loadBase();viewAdmin()}catch(e){console.error(e);note("編輯科目失敗。")}});
+    document.querySelectorAll("[data-subj-del]").forEach(b=>b.onclick=async()=>{
+      if(!confirm("確定刪除此科目設定？（不影響既有課程計畫）"))return;
+      try{await api(`/rest/v1/subjects?id=eq.${b.dataset.subjDel}`,{method:"DELETE"});await loadBase();viewAdmin()}
+      catch(e){console.error(e);note("刪除科目失敗。")}});
+    $("#adAddDict").onclick=async()=>{
+      const name=$("#adDictName").value.trim();if(!name){note("請填字典名稱。");return}
+      try{await api("/rest/v1/dict_items",{method:"POST",body:{category:$("#adDictCat").value,name,is_active:true}});
+        await loadBase();viewAdmin()}catch(e){console.error(e);note("新增字典項失敗（可能已存在）。")}};
+    document.querySelectorAll("[data-dict-del]").forEach(a=>a.onclick=async e=>{
+      e.preventDefault();if(!confirm("確定刪除此字典項？"))return;
+      try{await api(`/rest/v1/dict_items?id=eq.${a.dataset.dictDel}`,{method:"DELETE"});await loadBase();viewAdmin()}
+      catch(err){console.error(err);note("刪除字典項失敗。")}});
+    document.querySelectorAll("[data-prof-save]").forEach(b=>b.onclick=async()=>{
+      const id=b.dataset.profSave;
+      const body={display_name:document.querySelector(`[data-prof-name="${id}"]`).value.trim()||null,
+        teacher_name:document.querySelector(`[data-prof-teacher="${id}"]`).value.trim()||null,
+        role:document.querySelector(`[data-prof-role="${id}"]`).value,
+        is_active:document.querySelector(`[data-prof-active="${id}"]`).checked};
+      try{await api(`/rest/v1/profiles?id=eq.${id}`,{method:"PATCH",body});
+        if(session&&id===session.user.id)await loadProfile();
+        note("帳號已儲存。",true);renderNav()}catch(e){console.error(e);note("帳號儲存失敗。")}});
+    document.querySelectorAll("[data-pending-save]").forEach(b=>b.onclick=async()=>{
+      const url=document.querySelector(`[data-pending-url="${b.dataset.pendingSave}"]`).value.trim();
+      if(!validDriveUrl(url)){note("連結格式不正確，須為 drive.google.com 或 docs.google.com。");return}
+      try{await api(`/rest/v1/attachments?id=eq.${b.dataset.pendingSave}`,{method:"PATCH",body:{drive_url:url,link_status:"linked"}});viewAdmin()}
+      catch(e){console.error(e);note("補連結失敗。")}});
+    document.querySelectorAll("[data-pending-missing]").forEach(b=>b.onclick=async()=>{
+      try{await api(`/rest/v1/attachments?id=eq.${b.dataset.pendingMissing}`,{method:"PATCH",body:{link_status:"missing"}});viewAdmin()}
+      catch(e){console.error(e);note("標記失敗。")}});
+    document.querySelectorAll("[data-export]").forEach(b=>b.onclick=async()=>{
+      try{const rows=await fetchAll(b.dataset.export,{select:"*",order:"created_at"});
+        if(!rows.length){note("無資料可匯出。");return}
+        const cols=Object.keys(rows[0]).filter(c=>c!=="legacy_raw");
+        downloadCSV(`${b.dataset.export}.csv`,[cols,...rows.map(r=>cols.map(c=>typeof r[c]==="object"&&r[c]!=null?JSON.stringify(r[c]):r[c]))]);
+      }catch(e){console.error(e);note("匯出失敗。")}});
+    $("#adBackup").onclick=async()=>{
+      try{const tables=["semesters","subjects","dict_items","competency_dict","semester_weeks","course_plans","course_weeks","course_cores","certificates","evaluations","attachments","flexible_plans","profiles"];
+        const out={exported_at:new Date().toISOString()};
+        for(const t of tables)out[t]=await fetchAll(t,{select:"*"});
+        download(`course-plan-backup-${new Date().toISOString().slice(0,10)}.json`,JSON.stringify(out,null,1),"application/json");
+      }catch(e){console.error(e);note("備份匯出失敗。")}};
+  }catch(e){fail(e,"admin")}
+}
+
+// ---------- 啟動 ----------
+async function loadBase(){
+  semesters=await fetchAll("semesters",{select:"*",order:"semester.desc"});
+  dictItems=await fetchAll("dict_items",{select:"*",order:"category,sort_order"});
+  subjects=await fetchAll("subjects",{select:"*",order:"sort_order,name"});
+}
+async function boot(){
+  try{const s=localStorage.getItem("cp_session");if(s)session=JSON.parse(s)}catch(e){session=null}
+  if(session&&session.expires_at&&session.expires_at*1000<Date.now()+60000)await refreshSession();
+  await loadProfile();
+  try{
+    await loadBase();booted=true;renderNav();show("plans");
+  }catch(e){
+    console.error(e);renderNav();
+    app.innerHTML=msg("系統設定載入失敗，無法顯示資料。請稍後重新整理；若持續發生，請通知管理員檢查資料庫權限與連線。","err")
+      +`<p><button class="btn" onclick="boot()">重新載入</button></p>`;
+  }
+  setInterval(()=>{if(session&&session.expires_at&&session.expires_at*1000<Date.now()+300000)refreshSession()},60000);
+}
+boot();
+</script>
+</body>
+</html>
