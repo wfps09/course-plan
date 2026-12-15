@@ -38,6 +38,7 @@ a{color:var(--blue)}details{margin:6px 0}summary{cursor:pointer;color:var(--blue
 .code-item{margin:0 0 5px;line-height:1.5}.code-item:last-child{margin-bottom:0}.code{font-weight:700;color:var(--blue);white-space:nowrap}.code-sub{color:var(--mut);font-size:13.5px;margin:1px 0 0 2px}
 .code-preview{margin-top:6px;background:#f8fbff;border:1px solid var(--line);border-radius:8px;padding:8px 10px;font-size:14px;max-height:220px;overflow:auto}
 .code-preview:empty{display:none}
+.tabs{display:flex;flex-wrap:wrap;gap:6px;margin:0 0 14px;border-bottom:2px solid var(--line);padding-bottom:8px}.tabs button{border:1px solid var(--line);background:#fff;border-radius:999px;padding:7px 14px;cursor:pointer;font-size:15px}.tabs button.on{background:var(--blue);color:#fff;border-color:var(--blue)}
 .weekedit td{min-width:110px}.weekedit textarea{min-height:52px}.weekedit input{width:100%}
 .progress-scroll{overflow:auto;max-height:75vh;border:1px solid var(--line);border-radius:10px;background:#fff}
 .progress-grid{width:max-content;min-width:100%;border-collapse:separate;border-spacing:0}
@@ -986,6 +987,7 @@ function evalForm(r){
   };
 }
 // ---------- 後台管理（管理員） ----------
+let adminTab="semester";
 async function viewAdmin(){
   if(!isAdmin()){app.innerHTML=msg("後台管理僅供管理員使用，請以管理員帳號登入。","err");return}
   busy();
@@ -995,6 +997,8 @@ async function viewAdmin(){
       fetchAll("attachments",{select:"*",link_status:"eq.pending",order:"semester.desc,title"})]);
     app.innerHTML=`
     <div class="card"><h2>後台管理</h2><div id="adMsg"></div>
+    <div class="tabs" role="tablist">${[["semester","學期與週次日期"],["subjects","科目"],["dict","字典"],["accounts","帳號"],["pending",`附件待補（${pending.length}）`],["export","匯出備份"]].map(t=>`<button role="tab" data-admin-tab="${t[0]}" class="${adminTab===t[0]?"on":""}">${t[1]}</button>`).join("")}</div>
+    <div data-admin-panel="semester" ${adminTab==="semester"?"":"hidden"}>
     <h3>學期管理</h3>
     <div class="scroll"><table><tr><th>學期</th><th>目前學期</th><th>封存</th><th>操作</th></tr>
     ${semesters.map(s=>`<tr><td>${esc(semLabel(s.semester))}</td><td>${s.is_current?"● 目前":""}</td><td>${s.is_archived?"已封存":"未封存"}</td>
@@ -1008,22 +1012,34 @@ async function viewAdmin(){
     <div class="row"><div><label>學期</label><select id="adWeekSemester">${semesterOptions(currentSemester())}</select></div>
     <button class="btn" id="adSaveWeeks">儲存週次日期</button></div>
     <div id="adWeeks"><p class="mut">週次日期載入中…</p></div>
+    </div>
+    <div data-admin-panel="subjects" ${adminTab==="subjects"?"":"hidden"}>
     <h3>科目維護</h3>
+    <p class="mut">適用年級以「、」分隔，如：一年級、二年級、三年級。修改後按該列「儲存」。</p>
     <div class="scroll"><table><tr><th>科目名稱</th><th>適用年級</th><th>領域</th><th>預設節次</th><th>操作</th></tr>
-    ${subjects.map(s=>`<tr><td>${esc(s.name)}</td><td>${esc(sortedGrades(s.grades).join("、"))}</td><td>${esc(s.domain||"")}</td><td>${esc(s.default_periods==null?"":s.default_periods)}</td>
-      <td><button class="btn small ghost" data-subj-edit="${s.id}">編輯</button> <button class="btn small danger" data-subj-del="${s.id}">刪除</button></td></tr>`).join("")}
+    ${subjects.map(s=>`<tr><td><input data-subj-name="${s.id}" type="text" value="${esc(s.name)}" style="min-width:130px"></td>
+      <td><input data-subj-grades="${s.id}" type="text" value="${esc(sortedGrades(s.grades).join("、"))}" placeholder="一年級、二年級" style="min-width:220px"></td>
+      <td><input data-subj-domain="${s.id}" type="text" value="${esc(s.domain||"")}" style="min-width:120px"></td>
+      <td><input data-subj-periods="${s.id}" type="text" inputmode="decimal" value="${esc(s.default_periods==null?"":s.default_periods)}" style="width:80px"></td>
+      <td><button class="btn small" data-subj-save="${s.id}">儲存</button> <button class="btn small danger" data-subj-del="${s.id}">刪除</button></td></tr>`).join("")}
     </table></div>
-    <div class="row" style="margin-top:10px">
+    <h3>新增科目</h3>
+    <div class="row">
       <div><label>科目名稱</label><input id="adSubjName" type="text"></div>
+      <div><label>適用年級</label><input id="adSubjGrades" type="text" placeholder="一年級、二年級" style="min-width:220px"></div>
       <div><label>領域</label><input id="adSubjDomain" type="text"></div>
-      <div><label>預設節次</label><input id="adSubjPeriods" type="number" min="0" step="0.5" style="width:90px"></div>
+      <div><label>預設節次</label><input id="adSubjPeriods" type="text" inputmode="decimal" style="width:90px"></div>
       <button class="btn" id="adAddSubj">新增科目</button></div>
+    </div>
+    <div data-admin-panel="dict" ${adminTab==="dict"?"":"hidden"}>
     <h3>字典維護（議題 / 願景 / 評量方式 / 課程類別）</h3>
     <div class="row">
       <div><label>類別</label><select id="adDictCat"><option value="issue">重大議題</option><option value="vision">學校願景</option><option value="assessment">評量方式</option><option value="course_category">課程類別</option><option value="legacy_issue">舊議題</option></select></div>
       <div><label>名稱</label><input id="adDictName" type="text"></div>
       <button class="btn" id="adAddDict">新增字典項</button></div>
     <p>${dictItems.slice().sort((a,b)=>a.category.localeCompare(b.category)||(a.sort_order||0)-(b.sort_order||0)).map(d=>`<span class="tag gray">${esc(d.category)}：${esc(d.name)} <a href="#" data-dict-del="${d.id}" title="刪除">✕</a></span>`).join("")}</p>
+    </div>
+    <div data-admin-panel="accounts" ${adminTab==="accounts"?"":"hidden"}>
     <h3>帳號角色管理</h3>
     <p class="mut">新帳號請先在 Supabase 後台 Auth 建立（關閉公開註冊），再於此調整角色與綁定教師姓名。證書/評鑑綁定需 profiles.teacher_name 與資料姓名一致後，由管理員在資料庫更新 profile_id。</p>
     <div class="scroll"><table><tr><th>顯示名稱</th><th>教師姓名</th><th>角色</th><th>啟用</th><th>操作</th></tr>
@@ -1033,6 +1049,8 @@ async function viewAdmin(){
       <td><input type="checkbox" data-prof-active="${p.id}" ${p.is_active?"checked":""}></td>
       <td><button class="btn small" data-prof-save="${p.id}">儲存</button></td></tr>`).join("")||`<tr><td colspan="5">尚無帳號資料</td></tr>`}
     </table></div>
+    </div>
+    <div data-admin-panel="pending" ${adminTab==="pending"?"":"hidden"}>
     <h3>附件待補連結（${pending.length} 筆）</h3>
     <div class="scroll"><table><tr><th>年度學期</th><th>分類</th><th>標題</th><th>Google Drive 連結</th><th>操作</th></tr>
     ${pending.slice(0,200).map(r=>`<tr><td>${esc(r.semester)}</td><td>${esc(r.category||"")}</td><td>${esc(r.title)}</td>
@@ -1040,6 +1058,8 @@ async function viewAdmin(){
       <td><button class="btn small" data-pending-save="${r.id}">補連結</button>
       <button class="btn small ghost" data-pending-missing="${r.id}">標記遺失</button></td></tr>`).join("")||`<tr><td colspan="5">無待補連結</td></tr>`}
     </table></div>${pending.length>200?`<p class="mut">僅顯示前 200 筆。</p>`:""}
+    </div>
+    <div data-admin-panel="export" ${adminTab==="export"?"":"hidden"}>
     <h3>匯出與備份</h3>
     <div class="row">
       <button class="btn ghost" data-export="course_plans">課程計畫 CSV</button>
@@ -1048,8 +1068,13 @@ async function viewAdmin(){
       <button class="btn ghost" data-export="evaluations">評鑑 CSV</button>
       <button class="btn ghost" data-export="certificates">證書 CSV</button>
       <button class="btn" id="adBackup">全庫 JSON 備份</button>
-    </div></div>`;
+    </div></div></div>`;
     const note=(t,ok)=>{$("#adMsg").innerHTML=msg(t,ok?"ok":"err");window.scrollTo(0,0)};
+    document.querySelectorAll("[data-admin-tab]").forEach(b=>b.onclick=()=>{
+      adminTab=b.dataset.adminTab;
+      document.querySelectorAll("[data-admin-tab]").forEach(x=>x.classList.toggle("on",x===b));
+      document.querySelectorAll("[data-admin-panel]").forEach(x=>x.hidden=x.dataset.adminPanel!==adminTab);
+    });
     document.querySelectorAll("[data-sem-current]").forEach(b=>b.onclick=async()=>{
       try{await api("/rest/v1/semesters?is_current=eq.true",{method:"PATCH",body:{is_current:false}});
         await api(`/rest/v1/semesters?semester=eq.${b.dataset.semCurrent}`,{method:"PATCH",body:{is_current:true}});
@@ -1094,16 +1119,31 @@ async function viewAdmin(){
         note(`${semLabel(sem)}週次日期已儲存，教師表單將顯示新日期。`,true);
       }catch(e){console.error(e);note("週次日期儲存失敗，請確認管理員登入狀態。")}
     };
+    const parseGrades=v=>{
+      const list=[...new Set(String(v||"").split(/[、,，\s]+/).map(x=>x.trim()).filter(Boolean))];
+      const bad=list.filter(g=>!GRADES.includes(g));
+      return bad.length?{error:`適用年級「${bad.join("、")}」不正確，請填一年級至六年級，以「、」分隔。`}:{grades:sortedGrades(list)};
+    };
+    const parsePeriods=v=>{
+      const t=String(v||"").trim();if(!t)return{periods:null};
+      const n=Number(t);
+      return Number.isFinite(n)&&n>=0?{periods:n}:{error:"預設節次須為 0 以上的數字，或留空。"};
+    };
     $("#adAddSubj").onclick=async()=>{
       const name=$("#adSubjName").value.trim();if(!name){note("請填科目名稱。");return}
-      try{await api("/rest/v1/subjects",{method:"POST",body:{name,domain:$("#adSubjDomain").value.trim()||null,default_periods:+$("#adSubjPeriods").value||null,grades:[]}});
+      const g=parseGrades($("#adSubjGrades").value);if(g.error){note(g.error);return}
+      const per=parsePeriods($("#adSubjPeriods").value);if(per.error){note(per.error);return}
+      try{await api("/rest/v1/subjects",{method:"POST",body:{name,grades:g.grades,domain:$("#adSubjDomain").value.trim()||null,default_periods:per.periods}});
         await loadBase();viewAdmin()}catch(e){console.error(e);note("新增科目失敗。")}};
-    document.querySelectorAll("[data-subj-edit]").forEach(b=>b.onclick=async()=>{
-      const s=subjects.find(x=>x.id===b.dataset.subjEdit);
-      const name=prompt("科目名稱",s.name);if(name==null)return;
-      const domain=prompt("領域",s.domain||"");if(domain==null)return;
-      try{await api(`/rest/v1/subjects?id=eq.${s.id}`,{method:"PATCH",body:{name:name.trim(),domain:domain.trim()||null}});
-        await loadBase();viewAdmin()}catch(e){console.error(e);note("編輯科目失敗。")}});
+    document.querySelectorAll("[data-subj-save]").forEach(b=>b.onclick=async()=>{
+      const id=b.dataset.subjSave;
+      const get=f=>document.querySelector(`[data-subj-${f}="${id}"]`).value;
+      const name=get("name").trim();if(!name){note("科目名稱不可空白。");return}
+      const g=parseGrades(get("grades"));if(g.error){note(g.error);return}
+      const per=parsePeriods(get("periods"));if(per.error){note(per.error);return}
+      try{await api(`/rest/v1/subjects?id=eq.${id}`,{method:"PATCH",body:{name,grades:g.grades,domain:get("domain").trim()||null,default_periods:per.periods}});
+        await loadBase();note(`科目「${name}」已儲存。`,true)}
+      catch(e){console.error(e);note("儲存科目失敗。")}});
     document.querySelectorAll("[data-subj-del]").forEach(b=>b.onclick=async()=>{
       if(!confirm("確定刪除此科目設定？（不影響既有課程計畫）"))return;
       try{await api(`/rest/v1/subjects?id=eq.${b.dataset.subjDel}`,{method:"DELETE"});await loadBase();viewAdmin()}
