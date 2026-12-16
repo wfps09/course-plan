@@ -376,8 +376,8 @@ function planDetailHtml(plan,weeks,cores){
   <h3>二、課程內涵</h3><div class="scroll"><table><tr><th>總綱核心素養</th><th>學習表現</th><th>學習內容</th><th>補充說明</th></tr>
   ${cores.map(c=>`<tr><td>${codesWithTextHtml(c.core_competency_codes,"S",c.domain||plan.domain)}</td><td>${codesWithTextHtml(c.learning_performance_codes,"B",c.domain||plan.domain)}</td><td>${codesWithTextHtml(c.learning_content_codes,"A",c.domain||plan.domain)}</td><td class="pre">${nl(c.legacy_other||"")}</td></tr>`).join("")||`<tr><td colspan="4">（無資料）</td></tr>`}
   </table></div>
-  <h3>三、教學規劃（週次）</h3><div class="scroll"><table><tr><th>週次</th><th>日期</th><th>單元名稱</th><th>教學重點</th><th>學習重點</th><th>學習評量</th><th>議題融入</th><th>學校願景</th></tr>
-  ${weeks.map(w=>`<tr><td>${w.week_no}</td><td>${esc(w.date_range||"")}</td><td class="pre">${nl(w.unit_name||"")}</td><td class="pre">${nl(w.teaching_focus||"")}</td><td class="pre">${nl(w.learning_focus||"")}</td><td class="pre">${nl(w.assessment||"")}</td><td class="pre">${nl(w.issue_integration||"")}</td><td class="pre">${nl(w.vision||"")}</td></tr>`).join("")||`<tr><td colspan="8">（無週次資料）</td></tr>`}
+  <h3>三、教學規劃（週次）</h3><div class="scroll"><table><tr><th>週次</th><th>日期</th><th>單元名稱</th><th>教學重點</th><th>學習評量</th><th>議題融入</th></tr>
+  ${weeks.map(w=>`<tr><td>${w.week_no}</td><td>${esc(w.date_range||"")}</td><td class="pre">${nl(w.unit_name||"")}</td><td class="pre">${nl(w.teaching_focus||"")}</td><td class="pre">${nl(w.assessment||"")}</td><td class="pre">${nl(w.issue_integration||"")}</td></tr>`).join("")||`<tr><td colspan="6">（無週次資料）</td></tr>`}
   </table></div>`;
 }
 async function viewPlanDetail(id){
@@ -437,7 +437,7 @@ function checkGroup(name,options,selected){
 function checkedValues(name){return [...document.querySelectorAll(`[data-check="${name}"]:checked`)].map(x=>x.value)}
 async function viewPlanEdit(plan,weeks,cores){
   if(!planEditable(plan)){app.innerHTML=msg("此計畫所屬學期已封存，僅管理員可修正。","err");return}
-  const issues=dictNames("issue"), visions=[...new Set([...VISION_NEW,...dictNames("vision")])], assess=dictNames("assessment");
+  const issues=dictNames("issue"), assess=dictNames("assessment");
   const semesterWeeks=await fetchSemesterWeeks(plan.semester);
   weeks=applySemesterWeekDates(weeks,semesterWeeks);
   const weekMap={};weeks.forEach(w=>weekMap[w.week_no]=w);
@@ -466,18 +466,16 @@ async function viewPlanEdit(plan,weeks,cores){
   <button class="btn ghost small" id="coreAdd">＋ 新增一列內涵</button>
   <h3>三、教學規劃（1–21 週）</h3>
   <p class="mut">週次日期由管理員在後台統一管理，教師表單僅顯示、不可修改。</p>
-  <div class="scroll"><table class="weekedit"><tr><th style="width:44px">週</th><th style="width:120px">日期</th><th>單元名稱*</th><th>教學重點*</th><th>學習重點</th><th>學習評量*</th><th>議題融入</th><th>學校願景</th></tr>
+  <div class="scroll"><table class="weekedit"><tr><th style="width:44px">週</th><th style="width:120px">日期</th><th>單元名稱*</th><th>教學重點*</th><th>學習評量*</th><th>議題融入</th></tr>
   ${allWeeks.map(w=>`<tr data-week="${w.week_no}"><td>${w.week_no}</td>
     <td><input data-f="date_range" value="${esc(w.date_range||"")}" readonly title="週次日期由管理員在後台統一管理" style="background:#f3f4f6;color:#374151"></td>
     <td><textarea data-f="unit_name">${esc(w.unit_name||"")}</textarea></td>
     <td><textarea data-f="teaching_focus">${esc(w.teaching_focus||"")}</textarea></td>
-    <td><textarea data-f="learning_focus">${esc(w.learning_focus||"")}</textarea></td>
     <td><textarea data-f="assessment" placeholder="如：紙筆測驗, 口語評量">${esc(w.assessment||"")}</textarea>
       <details><summary>勾選評量方式</summary>${checkGroup("assess_"+w.week_no,assess,assess.filter(a=>(w.assessment||"").includes(a)))}</details></td>
     <td><textarea data-f="issue_integration" placeholder="議題代碼或名稱">${esc(w.issue_integration||"")}</textarea>
       <details><summary>勾選議題</summary>${checkGroup("issue_"+w.week_no,issues,issues.filter(a=>(w.issue_integration||"").includes(a)||(w.issue_integration||"").includes(a.replace("教育",""))))}</details></td>
-    <td>${checkGroup("vision_"+w.week_no,visions,visions.filter(a=>(w.vision||"").includes(a)))}
-      <input data-f="vision_other" placeholder="其他願景文字" value="${esc(visions.some(a=>(w.vision||"").includes(a))?"":(w.vision||""))}"></td></tr>`).join("")}
+    </tr>`).join("")}
   </table></div>
   <p class="mut">評量方式與議題勾選後，儲存時會併入左側文字欄。完成度請自行確認：簡述必填、內涵至少一列、週表單元與教學重點必填。</p>
   <p><button class="btn" id="eSave">儲存全部</button> <button class="btn ghost" id="eBack">返回檢視</button></p></div>`;
@@ -537,9 +535,9 @@ async function viewPlanEdit(plan,weeks,cores){
       const merge=(text,checks)=>[...new Set([...text.split(/[\n,，、]/).map(s=>s.trim()).filter(Boolean),...checks])].join(", ");
       return {course_plan_id:plan.id,semester:plan.semester,grade:plan.grade,subject:plan.subject,week_no:n,
         date_range:get("date_range")||null,unit_name:get("unit_name")||null,teaching_focus:get("teaching_focus")||null,
-        learning_focus:get("learning_focus")||null,assessment:merge(get("assessment"),checkedValues("assess_"+n))||null,
+        learning_focus:(allWeeks[n-1]&&allWeeks[n-1].learning_focus)||null,assessment:merge(get("assessment"),checkedValues("assess_"+n))||null,
         issue_integration:merge(get("issue_integration"),checkedValues("issue_"+n))||null,
-        vision:[...checkedValues("vision_"+n),get("vision_other")].filter(Boolean).join(", ")||null,periods:periods||null};
+        vision:(allWeeks[n-1]&&allWeeks[n-1].vision)||null,periods:periods||null};
     });
     const errs=[];
     if(!(periods>=1&&periods<=10))errs.push("每週節次須為 1–10");
@@ -589,7 +587,7 @@ async function viewProgress(){
       const grade=progressGrade;
       const gp=plans.filter(p=>p.grade===grade).sort(comparePlans);
       if(!gp.length)return `<h3>${esc(semLabel(progressSemester))} ${esc(grade)}教學進度表</h3><p class="mut">本學期此年級尚無課程計畫。</p>`;
-      const weeks=await fetchAll("course_weeks",{select:"course_plan_id,week_no,date_range,unit_name,teaching_focus",semester:`eq.${progressSemester}`,grade:`eq.${grade}`,order:"week_no"});
+      const weeks=await fetchAll("course_weeks",{select:"course_plan_id,week_no,date_range,unit_name",semester:`eq.${progressSemester}`,grade:`eq.${grade}`,order:"week_no"});
       const semesterWeeks=await fetchSemesterWeeks(progressSemester);
       const semesterDateMap={};semesterWeeks.forEach(d=>semesterDateMap[d.week_no]=weekDateRange(d));
       const byPlan={};weeks.forEach(w=>{(byPlan[w.course_plan_id]=byPlan[w.course_plan_id]||{})[w.week_no]=w});
@@ -600,18 +598,17 @@ async function viewProgress(){
         return Object.keys(counts).sort((a,b)=>counts[b]-counts[a]||a.localeCompare(b,"zh-Hant"))[0]||"";
       };
       let h=`<h3>${esc(semLabel(progressSemester))} ${esc(grade)}教學進度表</h3>
-      <p class="mut noprint">每格為該科該週單元與教學重點節錄；點科目或儲存格可看完整課程計畫。</p>
+      <p class="mut noprint">每格為該科該週單元名稱；點科目或儲存格可看完整課程計畫。</p>
       <div class="progress-scroll"><table class="progress-grid"><thead><tr><th class="week-col">週次</th>${gp.map(plan=>`<th>${forWord?esc(plan.subject):`<a href="#" data-plan="${plan.id}" title="查看${esc(plan.subject)}完整課程計畫">${esc(plan.subject)}</a>`}${plan.weekly_periods!=null?`<span class="progress-date">每週 ${esc(plan.weekly_periods)} 節</span>`:""}</th>`).join("")}</tr></thead><tbody>`;
       for(let i=1;i<=21;i++){
         const date=weekDate(i);
         h+=`<tr><th class="week-col">第 ${i} 週${date?`<span class="progress-date">${esc(date)}</span>`:""}</th>`;
         h+=gp.map(plan=>{
           const w=(byPlan[plan.id]||{})[i];
-          if(!w||(!w.unit_name&&!w.teaching_focus))return `<td class="progress-cell progress-empty">—</td>`;
+          if(!w||!w.unit_name)return `<td class="progress-cell progress-empty">—</td>`;
           const unit=String(w.unit_name||"").trim();
-          const focus=excerptText(w.teaching_focus,40);
-          const fullTitle=[unit,w.teaching_focus].filter(Boolean).join("\n");
-          const inner=`${unit?`<div class="progress-unit">${nl(unit)}</div>`:""}${focus?`<div class="progress-focus">${esc(focus)}</div>`:""}`;
+          const fullTitle=unit;
+          const inner=`<div class="progress-unit">${nl(unit)}</div>`;
           return `<td class="progress-cell">${forWord?`<div style="padding:4px">${inner}</div>`:`<a href="#" data-plan="${plan.id}" title="${esc(fullTitle)}" aria-label="查看${esc(plan.subject)}第 ${i} 週完整內容">${inner}</a>`}</td>`;
         }).join("");
         h+="</tr>";
