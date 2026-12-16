@@ -253,6 +253,13 @@ function semesterOptions(sel,includeAll){
   return (includeAll?`<option value="">全部學期</option>`:"")+semesters.map(s=>`<option value="${s.semester}" ${s.semester===sel?"selected":""}>${esc(semLabel(s.semester))}${s.is_current?"（目前）":""}${s.is_archived?"（封存）":""}</option>`).join("");
 }
 function gradeOptions(sel,includeAll){return (includeAll?`<option value="">全部年級</option>`:"")+GRADES.map(g=>`<option ${g===sel?"selected":""}>${g}</option>`).join("")}
+const PLAN_DOMAINS=["國語文領域","英語文領域","閩南語","客家語","數學領域","綜合領域","生活課程領域","藝術領域","健康與體育領域","社會領域","自然領域"];
+function domainOptions(sel){
+  const selected=String(sel||"").trim();
+  const opts=PLAN_DOMAINS.slice();
+  if(selected&&!opts.includes(selected))opts.push(selected); // 保留舊計畫既有領域值（舊稱）不遺失
+  return `<option value="" ${selected?"":"selected"}>請選擇領域</option>`+opts.map(d=>`<option value="${esc(d)}" ${d===selected?"selected":""}>${esc(d)}</option>`).join("");
+}
 function dictNames(cat){return dictItems.filter(d=>d.category===cat&&d.is_active!==false).sort((a,b)=>(a.sort_order||0)-(b.sort_order||0)).map(d=>d.name)}
 function needLogin(title){
   app.innerHTML=`<div class="card"><h2>${esc(title)}</h2>${msg("此區需登入後使用。")}<button class="btn" onclick="show('login')">前往登入</button></div>`;
@@ -409,13 +416,14 @@ function viewPlanNew(){
     <div><label>學期</label><select id="nSemester">${semesterOptions(currentSemester())}</select></div>
     <div><label>年級</label><select id="nGrade">${gradeOptions("一年級")}</select></div>
     <div><label>科目</label><input id="nSubject" type="text" list="subjectList" style="width:100%"><datalist id="subjectList">${subjects.map(s=>`<option value="${esc(s.name)}">`).join("")}</datalist></div>
-    <div><label>領域</label><input id="nDomain" type="text" style="width:100%"></div>
+    <div><label>領域 *</label><select id="nDomain" style="width:100%">${domainOptions("")}</select></div>
     <div><label>課程類別</label><select id="nCategory"><option>領域學習課程</option><option>彈性學習課程</option>${dictNames("course_category").map(n=>`<option>${esc(n)}</option>`).join("")}</select></div>
   </div>
   <p><button class="btn" id="nCreate">建立並開始填寫</button> <button class="btn ghost" onclick="show('plans')">取消</button></p></div>`;
   $("#nCreate").onclick=async()=>{
     const body={semester:$("#nSemester").value,grade:$("#nGrade").value,subject:$("#nSubject").value.trim(),domain:$("#nDomain").value.trim()||null,course_category:$("#nCategory").value};
     if(!body.subject){$("#nMsg").innerHTML=msg("請填寫科目。","err");return}
+    if(!body.domain){$("#nMsg").innerHTML=msg("請選擇領域。","err");return}
     try{
       const rows=await api("/rest/v1/course_plans",{method:"POST",headers:{Prefer:"return=representation"},body});
       const weeks=await defaultWeeks(body.semester,rows[0]);
@@ -449,7 +457,7 @@ async function viewPlanEdit(plan,weeks,cores){
   <div class="row"><button class="btn ghost" id="eCopy">複製上學期內容</button><span class="mut">複製同年級同科目上一學期（${prevSemester(plan.semester)}）的簡述、內涵與週表，覆蓋目前表單內容（尚未儲存）。</span></div>
   <h3>一、課程簡述</h3>
   <div class="grid3">
-    <div><label>領域</label><input id="eDomain" type="text" value="${esc(plan.domain||"")}" style="width:100%"></div>
+    <div><label>領域 *</label><select id="eDomain" style="width:100%">${domainOptions(plan.domain||"")}</select></div>
     <div><label>課程類別</label><input id="eCategory" type="text" value="${esc(plan.course_category||"")}" style="width:100%"></div>
     <div><label>每週節次（1–10）*</label><input id="ePeriods" type="number" min="1" max="10" step="1" value="${esc(plan.weekly_periods==null?"":plan.weekly_periods)}" style="width:100%"></div>
     <div><label>設計教師 *</label><input id="eTeachers" type="text" value="${esc(plan.design_teachers||"")}" style="width:100%"></div>
@@ -506,7 +514,7 @@ async function viewPlanEdit(plan,weeks,cores){
   };
   const collectCores=()=>[...document.querySelectorAll("[data-core]")].map(el=>{const o={};el.querySelectorAll("[data-cf]").forEach(t=>o[t.dataset.cf]=t.value.trim()||null);return o});
   renderCores(coreRows);
-  $("#eDomain").addEventListener("input",scheduleCorePreviews);
+  $("#eDomain").addEventListener("change",scheduleCorePreviews);
   $("#coreAdd").onclick=()=>{const cur=collectCores();cur.push({});renderCores(cur)};
   $("#eBack").onclick=()=>viewPlanDetail(plan.id);
   $("#eCopy").onclick=async()=>{
@@ -540,6 +548,7 @@ async function viewPlanEdit(plan,weeks,cores){
         vision:(allWeeks[n-1]&&allWeeks[n-1].vision)||null,periods:periods||null};
     });
     const errs=[];
+    if(!body.domain)errs.push("領域必填，請選擇領域");
     if(!(periods>=1&&periods<=10))errs.push("每週節次須為 1–10");
     if(!body.design_teachers)errs.push("設計教師必填");
     if(!textbook)errs.push("教材來源至少一項");
