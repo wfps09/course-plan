@@ -1065,7 +1065,9 @@ async function viewAdmin(){
       <td>${esc(p.email||"")}</td>
       <td><select data-prof-role="${p.id}">${["admin","teacher","viewer"].map(r=>`<option ${p.role===r?"selected":""}>${r}</option>`).join("")}</select></td>
       <td><input type="checkbox" data-prof-active="${p.id}" ${p.is_active?"checked":""}></td>
-      <td><button class="btn small" data-prof-save="${p.id}">儲存</button></td></tr>`).join("")||`<tr><td colspan="6">尚無帳號資料</td></tr>`}
+      <td><button class="btn small" data-prof-save="${p.id}">儲存</button>
+      <input type="password" data-prof-newpw="${p.id}" placeholder="新密碼" autocomplete="new-password" style="width:110px">
+      <button class="btn small ghost" data-prof-setpw="${p.id}" data-teacher="${esc(p.teacher_name||p.display_name||"")}">設定密碼</button></td></tr>`).join("")||`<tr><td colspan="6">尚無帳號資料</td></tr>`}
     </table></div>
     </div>
     <div data-admin-panel="pending" ${adminTab==="pending"?"":"hidden"}>
@@ -1210,6 +1212,15 @@ async function viewAdmin(){
       try{await api(`/rest/v1/profiles?id=eq.${id}`,{method:"PATCH",body});
         if(session&&id===session.user.id)await loadProfile();
         await viewAdmin();note("帳號已儲存。",true);renderNav()}catch(e){console.error(e);note("帳號儲存失敗。")}});
+    document.querySelectorAll("[data-prof-setpw]").forEach(b=>b.onclick=async()=>{
+      const id=b.dataset.profSetpw,input=document.querySelector(`[data-prof-newpw="${id}"]`),password=input.value;
+      if(password.length<6){note("新密碼至少需要 6 碼。");input.focus();return}
+      if(!confirm(`確定要為教師「${b.dataset.teacher||""}」設定新密碼嗎？`))return;
+      b.disabled=true;
+      try{await api("/rest/v1/rpc/admin_set_password",{method:"POST",body:{p_user_id:id,p_password:password}});
+        input.value="";note("已設定新密碼，請告知教師登入後自行修改",true)}
+      catch(e){console.error(e);note("設定密碼失敗，請確認新密碼長度與管理員登入狀態。")}
+      b.disabled=false});
     document.querySelectorAll("[data-pending-save]").forEach(b=>b.onclick=async()=>{
       const url=document.querySelector(`[data-pending-url="${b.dataset.pendingSave}"]`).value.trim();
       if(!validDriveUrl(url)){note("連結格式不正確，須為 drive.google.com 或 docs.google.com。");return}
