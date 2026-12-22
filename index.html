@@ -75,7 +75,9 @@ function gradeIndex(g){return Object.prototype.hasOwnProperty.call(GRADE_ORDER,g
 function compareGrades(a,b){return gradeIndex(a)-gradeIndex(b)||String(a||"").localeCompare(String(b||""),"zh-Hant")}
 function sortedGrades(values){return [...(values||[])].sort(compareGrades)}
 function sortRowsByGrade(rows,tieBreaker){return [...(rows||[])].sort((a,b)=>compareGrades(a&&a.grade,b&&b.grade)||(tieBreaker?tieBreaker(a,b):0))}
-function comparePlans(a,b){return compareGrades(a.grade,b.grade)||((a.sort_order||0)-(b.sort_order||0))||String(a.subject||"").localeCompare(String(b.subject||""),"zh-Hant")}
+function subjectSortValue(name){const r=(typeof subjects!=="undefined"?subjects:[]).find(x=>x.name===name);return r&&r.sort_order!=null&&r.sort_order!==""&&Number.isFinite(Number(r.sort_order))?Number(r.sort_order):Number.POSITIVE_INFINITY}
+function compareSubjectNames(a,b){const x=subjectSortValue(a),y=subjectSortValue(b);if(x!==y)return x<y?-1:1;return String(a||"").localeCompare(String(b||""),"zh-Hant")}
+function comparePlans(a,b){return compareGrades(a.grade,b.grade)||compareSubjectNames(a.subject,b.subject)}
 function excerptText(v,max){const t=String(v==null?"":v).replace(/\s+/g," ").trim();const n=max||40;return t.length>n?t.slice(0,n)+"…":t}
 const TEXTBOOKS=["康軒","南一","翰林","真平","巨岩","知識家","小石頭","教師自編教材","自編教材"];
 const VISION_NEW=["健康","活力","創新","卓越"];
@@ -334,7 +336,7 @@ async function viewPlans(){
   busy();
   try{
     const plans=sortRowsByGrade(await fetchAll("course_plans",{select:"*",semester:`eq.${planFilter.semester}`,order:"sort_order,subject"}),(a,b)=>comparePlans(a,b));
-    const subjectList=[...new Set(plans.map(p=>p.subject))];
+    const subjectList=[...new Set(plans.map(p=>p.subject))].sort(compareSubjectNames);
     let list=plans.filter(p=>(!planFilter.grade||p.grade===planFilter.grade)&&(!planFilter.subject||p.subject===planFilter.subject));
     if(planFilter.keyword){
       const kw=planFilter.keyword.replace(/[%_]/g,"");
@@ -1021,13 +1023,13 @@ async function viewAdmin(){
     </div>
     <div data-admin-panel="subjects" ${adminTab==="subjects"?"":"hidden"}>
     <h3>科目維護</h3>
-    <p class="mut">適用年級以「、」分隔，如：一年級、二年級、三年級。修改後按該列「儲存」。</p>
-    <div class="scroll"><table><tr><th>科目名稱</th><th>適用年級</th><th>領域</th><th>預設節次</th><th>操作</th></tr>
-    ${subjects.map(s=>`<tr><td><input data-subj-name="${s.id}" type="text" value="${esc(s.name)}" style="min-width:130px"></td>
+    <p class="mut">適用年級以「、」分隔，如：一年級、二年級、三年級。排序數字越小越前面，前台課程計畫與教學進度表依此順序呈現；也可按上移/下移調整。修改後按該列「儲存」。</p>
+    <div class="scroll"><table><tr><th>排序</th><th>科目名稱</th><th>適用年級</th><th>領域</th><th>預設節次</th><th>操作</th></tr>
+    ${subjects.map((s,idx)=>`<tr><td><input data-subj-sort="${s.id}" type="text" inputmode="numeric" value="${esc(s.sort_order==null?"":s.sort_order)}" style="width:60px"></td><td><input data-subj-name="${s.id}" type="text" value="${esc(s.name)}" style="min-width:130px"></td>
       <td><input data-subj-grades="${s.id}" type="text" value="${esc(sortedGrades(s.grades).join("、"))}" placeholder="一年級、二年級" style="min-width:220px"></td>
       <td><input data-subj-domain="${s.id}" type="text" value="${esc(s.domain||"")}" style="min-width:120px"></td>
       <td><input data-subj-periods="${s.id}" type="text" inputmode="decimal" value="${esc(s.default_periods==null?"":s.default_periods)}" style="width:80px"></td>
-      <td><button class="btn small" data-subj-save="${s.id}">儲存</button> <button class="btn small danger" data-subj-del="${s.id}">刪除</button></td></tr>`).join("")}
+      <td><button class="btn small ghost" data-subj-move="${s.id}" data-dir="-1" ${idx===0?"disabled":""}>上移</button> <button class="btn small ghost" data-subj-move="${s.id}" data-dir="1" ${idx===subjects.length-1?"disabled":""}>下移</button> <button class="btn small" data-subj-save="${s.id}">儲存</button> <button class="btn small danger" data-subj-del="${s.id}">刪除</button></td></tr>`).join("")}
     </table></div>
     <h3>新增科目</h3>
     <div class="row">
@@ -1035,6 +1037,7 @@ async function viewAdmin(){
       <div><label>適用年級</label><input id="adSubjGrades" type="text" placeholder="一年級、二年級" style="min-width:220px"></div>
       <div><label>領域</label><input id="adSubjDomain" type="text"></div>
       <div><label>預設節次</label><input id="adSubjPeriods" type="text" inputmode="decimal" style="width:90px"></div>
+      <div><label>排序（留空排最後）</label><input id="adSubjSort" type="text" inputmode="numeric" style="width:90px"></div>
       <button class="btn" id="adAddSubj">新增科目</button></div>
     </div>
     <div data-admin-panel="dict" ${adminTab==="dict"?"":"hidden"}>
@@ -1047,13 +1050,22 @@ async function viewAdmin(){
     </div>
     <div data-admin-panel="accounts" ${adminTab==="accounts"?"":"hidden"}>
     <h3>帳號角色管理</h3>
-    <p class="mut">新帳號請先在 Supabase 後台 Auth 建立（關閉公開註冊），再於此調整角色與綁定教師姓名。證書/評鑑綁定需 profiles.teacher_name 與資料姓名一致後，由管理員在資料庫更新 profile_id。</p>
-    <div class="scroll"><table><tr><th>顯示名稱</th><th>教師姓名</th><th>角色</th><th>啟用</th><th>操作</th></tr>
-    ${profiles.map(p=>`<tr><td><input data-prof-name="${p.id}" value="${esc(p.display_name||"")}"></td>
+    <p class="mut">可在此新增教師帳號；停用帳號列在最底下（灰色列）方便清查。證書/評鑑綁定需 profiles.teacher_name 與資料姓名一致後，由管理員在資料庫更新 profile_id。</p>
+    <h3>新增教師帳號</h3>
+    <div class="row">
+      <div><label>顯示名稱</label><input id="adAcctDisplay" type="text"></div>
+      <div><label>教師姓名</label><input id="adAcctTeacher" type="text"></div>
+      <div><label>信箱</label><input id="adAcctEmail" type="email" placeholder="name@wfps.tp.edu.tw" style="min-width:220px"></div>
+      <div><label>初始密碼</label><input id="adAcctPassword" type="password" autocomplete="new-password"></div>
+      <div><label>角色</label><select id="adAcctRole">${["teacher","admin","viewer"].map(r=>`<option ${r==="teacher"?"selected":""}>${r}</option>`).join("")}</select></div>
+      <button class="btn" id="adAddAccount">新增帳號</button></div>
+    <div class="scroll"><table><tr><th>顯示名稱</th><th>教師姓名</th><th>信箱</th><th>角色</th><th>啟用</th><th>操作</th></tr>
+    ${profiles.slice().sort((a,b)=>(a.is_active?0:1)-(b.is_active?0:1)||String(a.teacher_name||a.display_name||"").localeCompare(String(b.teacher_name||b.display_name||""),"zh-Hant")).map(p=>`<tr${p.is_active?"":' style="opacity:.55;background:#f3f4f6"'}><td><input data-prof-name="${p.id}" value="${esc(p.display_name||"")}"></td>
       <td><input data-prof-teacher="${p.id}" value="${esc(p.teacher_name||"")}"></td>
+      <td>${esc(p.email||"")}</td>
       <td><select data-prof-role="${p.id}">${["admin","teacher","viewer"].map(r=>`<option ${p.role===r?"selected":""}>${r}</option>`).join("")}</select></td>
       <td><input type="checkbox" data-prof-active="${p.id}" ${p.is_active?"checked":""}></td>
-      <td><button class="btn small" data-prof-save="${p.id}">儲存</button></td></tr>`).join("")||`<tr><td colspan="5">尚無帳號資料</td></tr>`}
+      <td><button class="btn small" data-prof-save="${p.id}">儲存</button></td></tr>`).join("")||`<tr><td colspan="6">尚無帳號資料</td></tr>`}
     </table></div>
     </div>
     <div data-admin-panel="pending" ${adminTab==="pending"?"":"hidden"}>
@@ -1139,7 +1151,9 @@ async function viewAdmin(){
       const name=$("#adSubjName").value.trim();if(!name){note("請填科目名稱。");return}
       const g=parseGrades($("#adSubjGrades").value);if(g.error){note(g.error);return}
       const per=parsePeriods($("#adSubjPeriods").value);if(per.error){note(per.error);return}
-      try{await api("/rest/v1/subjects",{method:"POST",body:{name,grades:g.grades,domain:$("#adSubjDomain").value.trim()||null,default_periods:per.periods}});
+      const sortRaw=$("#adSubjSort").value.trim();const sortOrder=sortRaw===""?Math.max(0,...subjects.map(x=>Number(x.sort_order)||0))+1:Number(sortRaw);
+      if(!Number.isFinite(sortOrder)){note("排序須為數字，或留空排最後。");return}
+      try{await api("/rest/v1/subjects",{method:"POST",body:{name,grades:g.grades,domain:$("#adSubjDomain").value.trim()||null,default_periods:per.periods,sort_order:sortOrder}});
         await loadBase();viewAdmin()}catch(e){console.error(e);note("新增科目失敗。")}};
     document.querySelectorAll("[data-subj-save]").forEach(b=>b.onclick=async()=>{
       const id=b.dataset.subjSave;
@@ -1147,9 +1161,22 @@ async function viewAdmin(){
       const name=get("name").trim();if(!name){note("科目名稱不可空白。");return}
       const g=parseGrades(get("grades"));if(g.error){note(g.error);return}
       const per=parsePeriods(get("periods"));if(per.error){note(per.error);return}
-      try{await api(`/rest/v1/subjects?id=eq.${id}`,{method:"PATCH",body:{name,grades:g.grades,domain:get("domain").trim()||null,default_periods:per.periods}});
-        await loadBase();note(`科目「${name}」已儲存。`,true)}
+      const sortRaw=get("sort").trim();const sortOrder=sortRaw===""?null:Number(sortRaw);
+      if(sortRaw!==""&&!Number.isFinite(sortOrder)){note("排序須為數字，或留空。");return}
+      try{await api(`/rest/v1/subjects?id=eq.${id}`,{method:"PATCH",body:{name,grades:g.grades,domain:get("domain").trim()||null,default_periods:per.periods,sort_order:sortOrder}});
+        await loadBase();await viewAdmin();note(`科目「${name}」已儲存。`,true)}
       catch(e){console.error(e);note("儲存科目失敗。")}});
+    document.querySelectorAll("[data-subj-move]").forEach(b=>b.onclick=async()=>{
+      const idx=subjects.findIndex(x=>String(x.id)===String(b.dataset.subjMove));
+      const j=idx+Number(b.dataset.dir);
+      if(idx<0||j<0||j>=subjects.length)return;
+      const ordered=subjects.slice();[ordered[idx],ordered[j]]=[ordered[j],ordered[idx]];
+      try{
+        for(let i=0;i<ordered.length;i++){
+          if(Number(ordered[i].sort_order)!==i+1)await api(`/rest/v1/subjects?id=eq.${ordered[i].id}`,{method:"PATCH",body:{sort_order:i+1}});
+        }
+        await loadBase();await viewAdmin();note("科目排序已更新。",true);
+      }catch(e){console.error(e);note("調整科目排序失敗。")}});
     document.querySelectorAll("[data-subj-del]").forEach(b=>b.onclick=async()=>{
       if(!confirm("確定刪除此科目設定？（不影響既有課程計畫）"))return;
       try{await api(`/rest/v1/subjects?id=eq.${b.dataset.subjDel}`,{method:"DELETE"});await loadBase();viewAdmin()}
@@ -1162,6 +1189,18 @@ async function viewAdmin(){
       e.preventDefault();if(!confirm("確定刪除此字典項？"))return;
       try{await api(`/rest/v1/dict_items?id=eq.${a.dataset.dictDel}`,{method:"DELETE"});await loadBase();viewAdmin()}
       catch(err){console.error(err);note("刪除字典項失敗。")}});
+    $("#adAddAccount").onclick=async()=>{
+      const displayName=$("#adAcctDisplay").value.trim(),teacherName=$("#adAcctTeacher").value.trim(),
+        email=$("#adAcctEmail").value.trim(),password=$("#adAcctPassword").value,role=$("#adAcctRole").value;
+      if(!teacherName){note("請填教師姓名。");return}
+      if(!/^[^\s@]+@[^\s@]+\.[^\s@]+$/.test(email)){note("請填正確的信箱格式。");return}
+      if(!password){note("請填初始密碼。");return}
+      const btn=$("#adAddAccount");btn.disabled=true;
+      try{
+        await api("/rest/v1/rpc/admin_create_teacher",{method:"POST",body:{p_email:email,p_password:password,p_teacher_name:teacherName,p_display_name:displayName||teacherName,p_role:role}});
+        adminTab="accounts";await viewAdmin();note(`教師帳號「${teacherName}」（${email}）已建立。`,true);
+      }catch(e){console.error(e);btn.disabled=false;
+        note(e.status===409?"新增帳號失敗：此信箱可能已有帳號。":"新增帳號失敗，請確認信箱、初始密碼與管理員登入狀態。")}};
     document.querySelectorAll("[data-prof-save]").forEach(b=>b.onclick=async()=>{
       const id=b.dataset.profSave;
       const body={display_name:document.querySelector(`[data-prof-name="${id}"]`).value.trim()||null,
@@ -1170,7 +1209,7 @@ async function viewAdmin(){
         is_active:document.querySelector(`[data-prof-active="${id}"]`).checked};
       try{await api(`/rest/v1/profiles?id=eq.${id}`,{method:"PATCH",body});
         if(session&&id===session.user.id)await loadProfile();
-        note("帳號已儲存。",true);renderNav()}catch(e){console.error(e);note("帳號儲存失敗。")}});
+        await viewAdmin();note("帳號已儲存。",true);renderNav()}catch(e){console.error(e);note("帳號儲存失敗。")}});
     document.querySelectorAll("[data-pending-save]").forEach(b=>b.onclick=async()=>{
       const url=document.querySelector(`[data-pending-url="${b.dataset.pendingSave}"]`).value.trim();
       if(!validDriveUrl(url)){note("連結格式不正確，須為 drive.google.com 或 docs.google.com。");return}
