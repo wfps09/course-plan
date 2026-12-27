@@ -564,10 +564,8 @@ async function viewPlanEdit(plan,weeks,cores){
       const freshDates=await fetchSemesterWeeks(plan.semester,true);
       const dateMap={};freshDates.forEach(d=>dateMap[d.week_no]=weekDateRange(d));
       weekData.forEach(w=>{if(dateMap[w.week_no])w.date_range=dateMap[w.week_no]});
-      await api(`/rest/v1/course_plans?id=eq.${plan.id}`,{method:"PATCH",body});
-      await api("/rest/v1/course_weeks?on_conflict=course_plan_id,week_no",{method:"POST",headers:{Prefer:"resolution=merge-duplicates"},body:weekData});
-      await api(`/rest/v1/course_cores?course_plan_id=eq.${plan.id}`,{method:"DELETE"});
-      if(coreData.length)await api("/rest/v1/course_cores",{method:"POST",body:coreData.map(c=>Object.assign({course_plan_id:plan.id,semester:plan.semester,domain:body.domain,grade:plan.grade},c))});
+      await api("/rest/v1/rpc/save_course_plan",{method:"POST",body:{p_plan_id:plan.id,p_plan:body,p_weeks:weekData,
+        p_cores:coreData.map(c=>Object.assign({course_plan_id:plan.id,semester:plan.semester,domain:body.domain,grade:plan.grade},c))}});
       viewPlanDetail(plan.id);
     }catch(e){console.error(e);$("#eMsg").innerHTML=msg("儲存失敗，請確認登入狀態與學期未封存後再試。","err");$("#eSave").disabled=false}
   };
@@ -897,22 +895,22 @@ function certForm(r){
   };
 }
 // ---------- 教師課程評鑑 ----------
-let evalSemester="", evalMineOnly=false;
+let evalSemester="";
 async function viewEvaluations(){
   if(!session){needLogin("教師課程評鑑");return}
   if(!evalSemester)evalSemester=currentSemester();
   busy();
   try{
-    let rows=await fetchAll("evaluations",{select:"*",semester:`eq.${evalSemester}`,order:"teacher_name,created_at"});
-    if(evalMineOnly)rows=rows.filter(r=>r.profile_id===session.user.id);
+    const evalParams={select:"*",semester:`eq.${evalSemester}`,order:"teacher_name,created_at"};
+    if(!isAdmin())evalParams.profile_id=`eq.${session.user.id}`;
+    let rows=await fetchAll("evaluations",evalParams);
     app.innerHTML=`<div class="card"><h2>教師課程評鑑</h2>
     <div class="row">
       <div><label>學期</label><select id="evSemester">${semesterOptions(evalSemester)}</select></div>
-      <label style="align-self:center"><input type="checkbox" id="evMine" ${evalMineOnly?"checked":""}> 只看我的</label>
       ${isTeacher()?`<button class="btn" id="evNew">新增本學期評鑑</button>`:""}
       ${isAdmin()?`<button class="btn ghost" id="evCSV">匯出本學期 CSV</button>`:""}
     </div>
-    <p class="mut">共 ${rows.length} 筆。新填報每學期一筆；舊資料為依科目多筆，他人紀錄唯讀。</p><div id="evMsg"></div>
+    <p class="mut">共 ${rows.length} 筆。新填報每學期一筆；舊資料為依科目多筆。${isAdmin()?"管理員可檢視全部。":"僅顯示自己的評鑑。"}</p><div id="evMsg"></div>
     <div class="scroll"><table><tr><th>填表教師</th><th>授課年級</th><th>教學領域</th><th>教科書版本</th><th>填寫時間</th><th></th></tr>
     ${rows.map(r=>`<tr><td>${esc(r.teacher_name)}</td><td>${esc(sortedGrades(r.grades).join("、"))}</td>
       <td>${esc((r.domains||[]).join("、"))}</td><td>${esc((r.textbooks||[]).join("、"))}</td>
@@ -921,7 +919,6 @@ async function viewEvaluations(){
       ${(isAdmin()||r.profile_id===session.user.id)?`<button class="btn small" data-ev-edit="${r.id}">編輯</button> <button class="btn small danger" data-ev-del="${r.id}">刪除</button>`:""}</td></tr>`).join("")||`<tr><td colspan="6">本學期尚無評鑑資料</td></tr>`}
     </table></div></div><div id="evalDetail"></div>`;
     $("#evSemester").onchange=()=>{evalSemester=$("#evSemester").value;viewEvaluations()};
-    $("#evMine").onchange=()=>{evalMineOnly=$("#evMine").checked;viewEvaluations()};
     const en=$("#evNew");if(en)en.onclick=()=>evalForm(null);
     const ec=$("#evCSV");if(ec)ec.onclick=()=>downloadCSV(`${evalSemester}課程評鑑.csv`,
       [["學期","教師","授課年級","教學領域","教科書版本",...QA_PLAN,...QA_TEACH,"質化說明1","質化說明2","省思1","省思2"],
@@ -1056,7 +1053,7 @@ async function viewAdmin(){
       <div><label>顯示名稱</label><input id="adAcctDisplay" type="text"></div>
       <div><label>教師姓名</label><input id="adAcctTeacher" type="text"></div>
       <div><label>信箱</label><input id="adAcctEmail" type="email" placeholder="name@wfps.tp.edu.tw" style="min-width:220px"></div>
-      <div><label>初始密碼</label><input id="adAcctPassword" type="password" autocomplete="new-password"></div>
+      <div><label>初始密碼（至少 8 碼）</label><input id="adAcctPassword" type="password" autocomplete="new-password"></div>
       <div><label>角色</label><select id="adAcctRole">${["teacher","admin","viewer"].map(r=>`<option ${r==="teacher"?"selected":""}>${r}</option>`).join("")}</select></div>
       <button class="btn" id="adAddAccount">新增帳號</button></div>
     <div class="scroll"><table><tr><th>顯示名稱</th><th>教師姓名</th><th>信箱</th><th>角色</th><th>啟用</th><th>操作</th></tr>
@@ -1089,7 +1086,7 @@ async function viewAdmin(){
       <button class="btn ghost" data-export="certificates">證書 CSV</button>
       <button class="btn" id="adBackup">全庫 JSON 備份</button>
     </div></div></div>`;
-    const note=(t,ok)=>{$("#adMsg").innerHTML=msg(t,ok?"ok":"err");window.scrollTo(0,0)};
+    const note=(t,ok)=>{$("#adMsg").innerHTML=msg(esc(t),ok?"ok":"err");window.scrollTo(0,0)};
     document.querySelectorAll("[data-admin-tab]").forEach(b=>b.onclick=()=>{
       adminTab=b.dataset.adminTab;
       document.querySelectorAll("[data-admin-tab]").forEach(x=>x.classList.toggle("on",x===b));
@@ -1193,15 +1190,16 @@ async function viewAdmin(){
       catch(err){console.error(err);note("刪除字典項失敗。")}});
     $("#adAddAccount").onclick=async()=>{
       const displayName=$("#adAcctDisplay").value.trim(),teacherName=$("#adAcctTeacher").value.trim(),
-        email=$("#adAcctEmail").value.trim(),password=$("#adAcctPassword").value,role=$("#adAcctRole").value;
+        email=$("#adAcctEmail").value.trim(),role=$("#adAcctRole").value;
+      let password=$("#adAcctPassword").value;
       if(!teacherName){note("請填教師姓名。");return}
       if(!/^[^\s@]+@[^\s@]+\.[^\s@]+$/.test(email)){note("請填正確的信箱格式。");return}
-      if(!password){note("請填初始密碼。");return}
+      if(password.length<8){$("#adAcctPassword").value="";password="";note("初始密碼至少需要 8 碼。");return}
       const btn=$("#adAddAccount");btn.disabled=true;
       try{
         await api("/rest/v1/rpc/admin_create_teacher",{method:"POST",body:{p_email:email,p_password:password,p_teacher_name:teacherName,p_display_name:displayName||teacherName,p_role:role}});
         adminTab="accounts";await viewAdmin();note(`教師帳號「${teacherName}」（${email}）已建立。`,true);
-      }catch(e){console.error(e);btn.disabled=false;
+      }catch(e){console.error(e);btn.disabled=false;$("#adAcctPassword").value="";password="";
         note(e.status===409?"新增帳號失敗：此信箱可能已有帳號。":"新增帳號失敗，請確認信箱、初始密碼與管理員登入狀態。")}};
     document.querySelectorAll("[data-prof-save]").forEach(b=>b.onclick=async()=>{
       const id=b.dataset.profSave;
@@ -1213,14 +1211,15 @@ async function viewAdmin(){
         if(session&&id===session.user.id)await loadProfile();
         await viewAdmin();note("帳號已儲存。",true);renderNav()}catch(e){console.error(e);note("帳號儲存失敗。")}});
     document.querySelectorAll("[data-prof-setpw]").forEach(b=>b.onclick=async()=>{
-      const id=b.dataset.profSetpw,input=document.querySelector(`[data-prof-newpw="${id}"]`),password=input.value;
-      if(password.length<6){note("新密碼至少需要 6 碼。");input.focus();return}
-      if(!confirm(`確定要為教師「${b.dataset.teacher||""}」設定新密碼嗎？`))return;
+      const id=b.dataset.profSetpw,input=document.querySelector(`[data-prof-newpw="${id}"]`);
+      let password=input.value;
+      if(password.length<8){input.value="";password="";note("新密碼至少需要 8 碼。");input.focus();return}
+      if(!confirm(`確定要為教師「${b.dataset.teacher||""}」設定新密碼嗎？`)){input.value="";password="";return}
       b.disabled=true;
       try{await api("/rest/v1/rpc/admin_set_password",{method:"POST",body:{p_user_id:id,p_password:password}});
-        input.value="";note("已設定新密碼，請告知教師登入後自行修改",true)}
+        note("已設定新密碼，請告知教師登入後自行修改",true)}
       catch(e){console.error(e);note("設定密碼失敗，請確認新密碼長度與管理員登入狀態。")}
-      b.disabled=false});
+      finally{input.value="";password="";b.disabled=false}});
     document.querySelectorAll("[data-pending-save]").forEach(b=>b.onclick=async()=>{
       const url=document.querySelector(`[data-pending-url="${b.dataset.pendingSave}"]`).value.trim();
       if(!validDriveUrl(url)){note("連結格式不正確，須為 drive.google.com 或 docs.google.com。");return}
